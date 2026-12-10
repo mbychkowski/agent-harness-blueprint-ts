@@ -1,0 +1,42 @@
+{
+  "name": "agent-harness-blueprint-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "packageManager": "pnpm@12.22.0",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "setup": "pnpm skills:sync && pnpm wiki:venv && pnpm install",
+    "skills:sync": "bash scripts/sync-skills.sh",
+    "wiki:venv": "if [ ! -x .venv/bin/python3 ] || ! .venv/bin/python3 -c 'import yaml' 2>/dev/null; then python3 -m venv .venv && .venv/bin/pip install --quiet pyyaml; fi",
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"pnpm dev:api\" \"pnpm dev:web\"",
+    "dev:api": "pnpm --filter @blueprint/api dev",
+    "dev:web": "pnpm --filter @blueprint/web dev",
+    "verify": "pnpm lint && pnpm typecheck && pnpm deps:check && pnpm test && pnpm wiki:lint",
+    "verify:ci": "pnpm verify && pnpm wiki:lint:strict && pnpm build",
+    "lint": "biome check .",
+    "typecheck": "tsc -b --emitDeclarationOnly",
+    "build": "tsc -b && pnpm --filter @blueprint/web build",
+    "deps:check": "depcruise --config .dependency-cruiser.cjs packages apps",
+    "test": "vitest run",
+    "wiki:lint": "node scripts/wiki-lint.ts",
+    "wiki:lint:strict": "node scripts/wiki-lint.ts --strict",
+    "prepare": "if [ -z \"$CI\" ] && [ -d .git ]; then lefthook install; fi"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.6",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^22.15.0",
+    "@vitejs/plugin-react": "^4.6.0",
+    "concurrently": "^9.1.2",
+    "dependency-cruiser": "^16.10.3",
+    "jsdom": "^26.1.0",
+    "lefthook": "^1.11.15",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

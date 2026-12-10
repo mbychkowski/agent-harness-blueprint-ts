@@ -1,0 +1,72 @@
+import type { HealthStatus } from "@blueprint/domain";
+import { useEffect, useState } from "react";
+import type { HealthApiClient } from "../../../api/client.ts";
+import { StatusBadge } from "./StatusBadge.tsx";
+
+export interface HealthPanelProps {
+  readonly client: HealthApiClient;
+}
+
+export function HealthPanel({ client }: HealthPanelProps) {
+  const [report, setReport] = useState<HealthStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    client
+      .fetchHealth()
+      .then((nextReport) => {
+        if (active) {
+          setReport(nextReport);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(
+            err instanceof Error ? err.message : "Failed to load health status",
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [client]);
+
+  if (error) {
+    return (
+      <section aria-label="Service Health">
+        <h2>Service Health</h2>
+        <p role="alert">{error}</p>
+      </section>
+    );
+  }
+
+  if (!report) {
+    return (
+      <section aria-label="Service Health">
+        <h2>Service Health</h2>
+        <p>Checking service health...</p>
+      </section>
+    );
+  }
+
+  return (
+    <section aria-label="Service Health">
+      <h2>Service Health</h2>
+      <p>
+        Status: <StatusBadge state={report.status} />
+      </p>
+      <p>Checked at: {report.checkedAt}</p>
+      <ul>
+        {report.checks.map((check) => (
+          <li key={check.name}>
+            <strong>{check.name}</strong>: <StatusBadge state={check.state} />
+            {check.detail ? ` (${check.detail})` : ""}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
