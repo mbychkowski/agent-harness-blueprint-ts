@@ -8,9 +8,9 @@
 
 Build and maintain every repository with these five decoupled layers:
 
-1. **Principles Layer (`AGENTS.md` + `CLAUDE.md`):**
+1. **Principles Layer (`AGENTS.md`):**
    - Keep `AGENTS.md` thin (~70 lines) as a workspace router — never dump architecture essays or volatile docs into it.
-   - Add a 1-line `CLAUDE.md` containing `@AGENTS.md` so all coding agents share a single contract.
+   - *(Optional, if using Claude Code: add a 1-line `CLAUDE.md` containing `@AGENTS.md`.)*
 2. **Long-Term Memory Layer (`wiki/` — OKF v0.3):**
    - Use an all-in [Open Knowledge Format (OKF) v0.3](https://github.com/open-knowledge-format/open-knowledge-format) bundle at `wiki/`.
    - Ban competing doc trees (`**/GLOSSARY.md`, `**/GLOSSARY-MAP.md`, `**/CONTEXT.md`, `**/CONTEXT-MAP.md`, `**/docs/adr/`, `docs/designs/`).
