@@ -12,14 +12,17 @@ A TypeScript starter template preconfigured for agentic software engineering, co
 
 ## Quickstart
 
-### 1. Create a New Repo from This Template
+### 1. Create and Clone a New Repo from This Template
 
-Click **Use this template** on GitHub (or copy the directory locally), then run:
+Click **Use this template** on GitHub to create your repository, then clone it and run setup:
 
 ```bash
-git init
+git clone git@github.com:<you>/<your-project>.git
+cd <your-project>
 pnpm setup
 ```
+
+> **Copying locally instead of cloning?** Run `git init` before `pnpm setup` so Lefthook can install Git hooks.
 
 `pnpm setup` performs three steps in order:
 1. `pnpm skills:sync` — fetches fresh upstream skills into `.agents/skills/`.

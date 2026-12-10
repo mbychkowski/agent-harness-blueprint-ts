@@ -10,9 +10,9 @@ Follow the full stack-agnostic contract and copy-pasteable prompts in [`BOOTSTRA
 
 ## Day-0 Checklist
 
-1. **Initialize repo & harness:**
+1. **Initialize harness:**
    ```bash
-   git init
+   # If this directory is not already a git repo, run `git init` first so Lefthook hooks install.
    pnpm setup
    pnpm verify:ci
    ```
