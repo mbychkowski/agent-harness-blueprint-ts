@@ -1,6 +1,6 @@
 # Agent Harness Blueprint (TypeScript)
 
-A reusable GitHub Template landing zone wiring together:
+A TypeScript starter template preconfigured for agentic software engineering, combining:
 
 - **pnpm Monorepo (`packages/domain`, `apps/api`, `apps/web`)**: React 19 + Vite + Hono + strictly decoupled pure-TypeScript domain package.
 - **Always-Fresh Repo-Local Skills (`.agents/skills/`)**: Zero global writes. `pnpm skills:sync` pulls the latest upstream versions of Matt Pocock's `codebase-design`, `domain-modeling`, `tdd` (MIT) and official OKF v0.3 `okf-consume`, `okf-generate` (Apache-2.0).

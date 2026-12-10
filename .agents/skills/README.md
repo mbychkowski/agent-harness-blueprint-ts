@@ -4,7 +4,7 @@ This directory keeps all agent skills **repo-local** (zero writes to global agen
 
 ## Committed (Repo-Owned)
 
-- `bootstrap-agent-blueprint/` — Day-0 onboarding checklist linking to root [`BOOTSTRAP.md`](../../BOOTSTRAP.md).
+- `bootstrap-agent-blueprint/` — Manual Day-0 onboarding checklist (`disable-model-invocation: true`, invoke explicitly via `/bootstrap-agent-blueprint`) linking to root [`BOOTSTRAP.md`](../../BOOTSTRAP.md).
 - `README.md` — This file.
 
 ## Freshly Synced Upstream Skills (Gitignored in Template Repo)

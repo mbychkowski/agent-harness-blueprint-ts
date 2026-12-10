@@ -1,6 +1,7 @@
 ---
 name: bootstrap-agent-blueprint
-description: Guide Day-0 project setup from the Agent Harness Blueprint — run pnpm setup, rename @blueprint/* scopes, initialize wiki/index.md and wiki/glossary.md, replace or clone the health vertical slice, and start the first EGM spec.
+disable-model-invocation: true
+description: ONLY run when explicitly invoked via /bootstrap-agent-blueprint. Do not auto-activate during normal development. Guides Day-0 project setup from this template — running pnpm setup, renaming @blueprint/* scopes, initializing wiki/index.md and wiki/glossary.md, replacing or cloning the health vertical slice, and starting the first EGM spec.
 ---
 
 # Bootstrap Agent Blueprint
@@ -33,3 +34,6 @@ Follow the full stack-agnostic contract and copy-pasteable prompts in [`BOOTSTRA
 
 5. **Replace or clone the `health` slice:**
    Use `packages/domain/src/health`, `apps/api/src/modules/health`, `apps/web/src/features/health`, and `wiki/modules/health.md` as the template for your first real vertical slice, then verify with `pnpm verify:ci`.
+
+6. **Optional Day-0 cleanup:**
+   Once your downstream repository is bootstrapped, delete `.agents/skills/bootstrap-agent-blueprint/` so this one-shot onboarding skill no longer occupies any context budget.
