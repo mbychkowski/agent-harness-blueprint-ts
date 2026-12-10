@@ -1,6 +1,6 @@
 # Agent Harness Blueprint (TypeScript)
 
-A TypeScript starter template preconfigured for agentic software engineering, combining:
+A TypeScript starter blueprint preconfigured for agentic software engineering, combining:
 
 - **pnpm Monorepo (`packages/domain`, `apps/api`, `apps/web`)**: React 19 + Vite + Hono + strictly decoupled pure-TypeScript domain package.
 - **Always-Fresh Repo-Local Skills (`.agents/skills/`)**: Zero global writes. `pnpm skills:sync` pulls the latest upstream versions of Matt Pocock's `codebase-design`, `domain-modeling`, `tdd` (MIT) and official OKF v0.3 `okf-consume`, `okf-generate` (Apache-2.0).
@@ -12,17 +12,18 @@ A TypeScript starter template preconfigured for agentic software engineering, co
 
 ## Quickstart
 
-### 1. Create and Clone a New Repo from This Template
+### 1. Clone and Set Up
 
-Click **Use this template** on GitHub to create your repository, then clone it and run setup:
+Clone this repo into your new project directory, start fresh Git history, and run setup:
 
 ```bash
-git clone git@github.com:<you>/<your-project>.git
-cd <your-project>
+git clone git@github.com:mbychkowski/agent-harness-blueprint-ts.git my-project
+cd my-project
+rm -rf .git && git init
 pnpm setup
 ```
 
-> **Copying locally instead of cloning?** Run `git init` before `pnpm setup` so Lefthook can install Git hooks.
+*(If you're contributing to this blueprint itself rather than starting a new project, skip `rm -rf .git && git init`.)*
 
 `pnpm setup` performs three steps in order:
 1. `pnpm skills:sync` — fetches fresh upstream skills into `.agents/skills/`.
