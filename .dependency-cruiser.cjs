@@ -4,25 +4,26 @@ module.exports = {
     {
       name: "no-external-internal-imports",
       comment:
-        "Files outside a module or feature may only import its public index.ts seam, never internal/*.",
+        "Files outside a module, feature, or domain slice may only import its public index.ts seam, never internal/*.",
       severity: "error",
       from: {
-        pathNot: "^apps/[^/]+/src/(modules|features)/[^/]+/",
+        pathNot:
+          "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/",
       },
       to: {
-        path: "^apps/[^/]+/src/(modules|features)/[^/]+/internal/",
+        path: "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/internal/",
       },
     },
     {
       name: "no-cross-module-internal-imports",
       comment:
-        "A module or feature cannot import another module or feature's internal/* implementation.",
+        "A module, feature, or domain slice cannot import another slice's internal/* implementation.",
       severity: "error",
       from: {
-        path: "^(apps/[^/]+/src/(?:modules|features)/[^/]+)/",
+        path: "^((?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+)/",
       },
       to: {
-        path: "^apps/[^/]+/src/(?:modules|features)/[^/]+/internal/",
+        path: "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/internal/",
         pathNot: "^$1/internal/",
       },
     },

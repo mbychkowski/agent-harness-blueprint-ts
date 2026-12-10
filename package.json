@@ -9,14 +9,12 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "setup": "pnpm skills:sync && pnpm wiki:venv && pnpm install",
-    "skills:sync": "bash scripts/sync-skills.sh",
-    "wiki:venv": "if [ ! -x .venv/bin/python3 ] || ! .venv/bin/python3 -c 'import yaml' 2>/dev/null; then python3 -m venv .venv && .venv/bin/pip install --quiet pyyaml; fi",
+    "setup": "pnpm install",
     "dev": "concurrently -k -n api,web -c cyan,magenta \"pnpm dev:api\" \"pnpm dev:web\"",
     "dev:api": "pnpm --filter @blueprint/api dev",
     "dev:web": "pnpm --filter @blueprint/web dev",
     "verify": "pnpm lint && pnpm typecheck && pnpm deps:check && pnpm test && pnpm wiki:lint",
-    "verify:ci": "pnpm verify && pnpm wiki:lint:strict && pnpm build",
+    "verify:ci": "pnpm lint && pnpm typecheck && pnpm deps:check && pnpm test && pnpm wiki:lint:strict && pnpm build",
     "lint": "biome check .",
     "typecheck": "tsc -b --emitDeclarationOnly",
     "build": "tsc -b && pnpm --filter @blueprint/web build",
@@ -37,6 +35,7 @@
     "jsdom": "^26.1.0",
     "lefthook": "^1.11.15",
     "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "yaml": "^2.9.1"
   }
 }

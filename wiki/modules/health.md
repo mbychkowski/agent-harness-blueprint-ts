@@ -14,13 +14,13 @@ generated:
 
 # Health Module
 
-The `health` vertical slice serves as a runnable, copyable, and deletable template that exercises every guardrail defined in [ADR 001](/adr/001-deep-module-boundaries.md).
+The `health` vertical slice serves as a runnable, copyable, and deletable template that exercises every guardrail defined in [ADR 001](../adr/001-deep-module-boundaries.md).
 
 ## Workspace Footprint
 
 - **Domain (`packages/domain/src/health/`):** Pure `HealthStatus`, `HealthState`, `ServiceCheck`, `HealthReport`, and `aggregateHealthReport()` aggregation logic with zero runtime dependencies.
 - **API (`apps/api/src/modules/health/`):**
-  - Public [Module Seam](/glossary.md#module-seam): `index.ts` exporting `createHealthModule({ clock, checks })`.
+  - Public [Module Seam](../glossary.md#module-seam): `index.ts` exporting `createHealthModule({ clock, checks })`.
   - Private internals: `internal/evaluate-health.ts` computing the report from injected probes and clock.
   - Wired into `apps/api/src/app.ts` at `GET /api/health` and tested in `health.test.ts` with `createFakeClock()`.
 - **Web (`apps/web/src/features/health/`):**
