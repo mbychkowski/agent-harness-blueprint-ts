@@ -6,15 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "**",
-      "!**/*.md",
-      "!.agents/skills",
-      "!dist",
-      "!**/dist",
-      "!.venv",
-      "!.egm"
-    ]
+    "includes": ["**", "!**/*.md", "!dist", "!**/dist", "!.egm"]
   },
   "formatter": {
     "enabled": true,

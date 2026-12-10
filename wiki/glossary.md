@@ -15,11 +15,11 @@ generated:
 
 ## HealthStatus
 
-Aggregate runtime health snapshot returned by the service (`"ok"`, `"degraded"`, or `"down"`), paired with an ISO-8601 `checkedAt` timestamp and a list of individual `ServiceCheck` probe results. Defined in `packages/domain/src/health/health-status.ts` and documented in [Health Module](/modules/health.md).
+Aggregate runtime health snapshot returned by the service (`"ok"`, `"degraded"`, or `"down"`), paired with an ISO-8601 `checkedAt` timestamp and a list of individual `ServiceCheck` probe results. Defined in `packages/domain/src/health/health-status.ts` and documented in [Health Module](./modules/health.md).
 
 ## Module Seam
 
-The narrow public entrypoint (`index.ts`) of a deep module or UI feature that exposes stable types and factory/component contracts while hiding all private implementation details under `internal/`. Enforced mechanically by `.dependency-cruiser.cjs` as described in [ADR 001: Deep Module Boundaries](/adr/001-deep-module-boundaries.md).
+The narrow public entrypoint (`index.ts`) of a deep module or UI feature that exposes stable types and factory/component contracts while hiding all private implementation details under `internal/`. Enforced mechanically by `.dependency-cruiser.cjs` as described in [ADR 001: Deep Module Boundaries](./adr/001-deep-module-boundaries.md).
 
 ## Adapter Fake
 

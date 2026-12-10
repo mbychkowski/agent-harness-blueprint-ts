@@ -1,39 +1,36 @@
 # Workspace Agent Contract
 
-This repository uses an **OKF v0.3 LLM Wiki (`wiki/`)**, the **Elephant–Goldfish Model (EGM)** for planning, repo-local skills in `.agents/skills/`, and mechanical guardrails enforced by `pnpm verify:ci`.
+This repository uses a structured `wiki/` knowledge base, repo-owned skills in `.agents/skills/`, and mechanical guardrails enforced by `pnpm verify:ci`.
 
-## 1. Memory & Knowledge (`wiki/` — OKF v0.3)
+## 1. Architecture & Testing Invariants
 
-- **Reading:** Use the `okf-consume` skill starting at `wiki/index.md`. Follow progressive disclosure (`index.md` -> directory `index.md` -> concept files).
-- **Writing:** Use the `okf-generate` skill during **pre-merge single-writer sync**. Never create competing doc trees (`GLOSSARY.md`, `GLOSSARY-MAP.md`, `CONTEXT.md`, `CONTEXT-MAP.md`, `docs/adr/`, `docs/designs/`).
-- **Taxonomy (`type:`):** Every concept file under `wiki/` must declare one of: `glossary`, `domain-concept`, `adr`, `module`, `design-spec`.
-- **Lifecycle:** Use only `status: draft | stable | deprecated`. When retiring a concept or ADR, set `status: deprecated` and `superseded_by: /path/to/replacement.md`.
-- **Trust Tiers:** Agents may record `generated: { by, at }` (RFC 3339 date-time) but **never self-attest `verified:`** — only humans or external verification pipelines add `verified:` entries.
-- **Reserved Files:** Root `wiki/index.md` carries `okf_version: "0.3"` frontmatter; subdirectory `index.md` files and `wiki/log.md` must stay strictly **frontmatter-free**.
+- **Deep Module Seams:** Expose a narrow public entrypoint in `index.ts` and hide private implementation files inside `internal/`.
+- **Pure Domain Package:** Keep `packages/domain` pure TypeScript with zero `node:`, `apps/`, or runtime npm imports.
+- **Strict Web-to-API Decoupling:** Never import `apps/api` from `apps/web` (not even `import type`). Share transport contracts via `@blueprint/domain`.
+- **Seam-Level Testing:** Test only public `index.ts` seams using explicit adapter fakes (e.g. `createFakeClock`, fake API clients). Never import `/internal/` from tests.
+- **Mechanical Enforcement:** Boundary rules are enforced by `.dependency-cruiser.cjs` and `pnpm verify:ci`.
 
-## 2. Skill Path Overrides
+## 2. Knowledge Base (`wiki/`) & Single-Writer Rule
 
-- **`domain-modeling`:** Store the ubiquitous glossary in `wiki/glossary.md` (`type: glossary`) and architectural decisions in `wiki/adr/` (`type: adr`, numbered `NNN-slug.md`).
-- **EGM (`google/elephant-goldfish-model`):**
-  - Keep ephemeral brainstorms, drafts, and review threads inside gitignored `.egm/`.
-  - **Never run `/egm:egm-bootstrap`** — `wiki/` is already our OKF v0.3 memory layer.
-  - Promote approved specs from `.egm/` into `wiki/designs/<slug>.md` (`type: design-spec`, `status: stable`) via `okf-generate`.
-  - Check implementation drift against promoted specs with `/egm:egm-drift-report wiki/designs/`.
-- **`codebase-design`:** Build deep modules with narrow public seams exported from `index.ts`. Hide implementation details inside `internal/`. Keep `packages/domain` pure TypeScript with zero `node:`, `apps/`, or runtime npm imports. Never import `apps/api` from `apps/web` (not even `import type`).
-- **`tdd`:** Implement in vertical slices, testing only public module seams (`index.ts`) using explicit adapter fakes (e.g., `createFakeClock`, fake API clients). Never import `internal/` from tests.
+- **Reading:** Start at `wiki/index.md` -> directory `index.md` -> specific concept file (progressive disclosure). No skill is required just to read `wiki/`.
+- **Writing:** Use the `wiki-author` skill. Never create competing doc trees (`GLOSSARY.md`, `GLOSSARY-MAP.md`, `CONTEXT.md`, `CONTEXT-MAP.md`, `docs/adr/`, `docs/designs/`).
+- **Taxonomy & Lifecycle:** Every concept file under `wiki/` declares `type:` (`glossary`, `domain-concept`, `adr`, `module`, `design-spec`) and `status:` (`draft`, `stable`, `deprecated`). Retire ADRs or specs by setting `status: deprecated` and `superseded_by: /path/to/replacement.md` — never delete them.
+- **Trust & Reserved Files:** Agents may record `generated: { by, at }` (RFC 3339 UTC) but **never self-attest `verified:`**. Root `wiki/index.md` carries frontmatter; subdirectory `index.md` files and newest-first `wiki/log.md` stay strictly **frontmatter-free**.
+- **Single-Writer Rule:** Parallel workers must **never** edit `wiki/index.md`, `wiki/log.md`, or `wiki/glossary.md` concurrently. Report proposed glossary, module, or ADR updates to the coordinator for one pre-merge `wiki-author` pass.
 
-## 3. Execution Tiers & `/swarm` Concurrency
+## 3. Execution Tiers & Skills
 
-- **Tier 1 (Trivial fix, single file, no contract/domain change):** Edit directly, run `pnpm verify`, and update `wiki/log.md` only if behavior or contracts changed.
+- **Tier 1 (Small fix or local refactor, no contract/domain change):** Edit directly and run `pnpm verify`.
 - **Tier 2 (Feature, refactor, or contract change):**
-  1. Read relevant `wiki/` concepts (`okf-consume`).
-  2. Plan in `.egm/` (`/egm:egm-brainstorm` -> `/egm:egm-draft` -> `/egm:egm-review` + `/egm:egm-resolve`).
-  3. Promote the approved spec to `wiki/designs/<slug>.md` (`okf-generate`).
-  4. Implement via `/swarm` or `/goal` using `tdd` against `index.ts` seams.
-  5. Close out with a **Cold Goldfish diff audit** (see `BOOTSTRAP.md`), a **pre-merge single-writer `okf-generate` sync** (`wiki/modules/`, `wiki/glossary.md`, `wiki/adr/`, `wiki/index.md`, `wiki/log.md`), and a clean `pnpm verify:ci`.
-- **`/swarm` Single-Writer Rule:** Parallel workers must **never** edit `wiki/index.md`, `wiki/log.md`, or `wiki/glossary.md` concurrently. Report proposed glossary, module, or ADR updates to the coordinator for the pre-merge single-writer pass.
+  1. Read relevant `wiki/` docs starting at `wiki/index.md`.
+  2. Design and implement in vertical slices using the `deep-tdd` skill against `index.ts` seams.
+  3. Update `wiki/` (`modules/`, `glossary.md`, `adr/`, `index.md`, `log.md`) in a single pass via the `wiki-author` skill, then run `pnpm verify:ci`.
+- **Tier 3 (Large or ambiguous architectural change):**
+  1. Draft an ephemeral spec in gitignored `.egm/` (plain Markdown by default, or optional EGM plugin `/egm:egm-brainstorm` -> `/egm:egm-draft` -> `/egm:egm-review` -> `/egm:egm-resolve`; **never run `/egm:egm-bootstrap`**).
+  2. Run a fresh-context ("Cold Goldfish") spec audit (see `BOOTSTRAP.md`) and promote the approved spec to `wiki/designs/<slug>.md` (`type: design-spec`, `status: stable`) via `wiki-author`.
+  3. Implement via Tier 2 (`deep-tdd`), then close out with a Cold Goldfish diff audit, single-writer `wiki-author` sync, and a clean `pnpm verify:ci`.
 
 ## 4. Verification Gates
 
-- Fast local loop: `pnpm verify` (Biome, `tsc -b --emitDeclarationOnly`, `dependency-cruiser`, Vitest, OKF `validate.py` + `wiki-lint`).
+- Fast local loop: `pnpm verify` (Biome, `tsc -b --emitDeclarationOnly`, `dependency-cruiser`, Vitest, `wiki:lint`).
 - Full pre-merge / CI gate: `pnpm verify:ci` (adds strict module-to-wiki coverage and full production build).

@@ -21,17 +21,6 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "pnpm"
 
-      - name: Setup Python with PyYAML for OKF validate.py
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install PyYAML
-        run: python3 -m pip install --quiet pyyaml
-
-      - name: Sync upstream agent skills
-        run: pnpm skills:sync
-
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 

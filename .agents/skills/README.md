@@ -1,32 +1,15 @@
 # Repo-Local Agent Skills
 
-This directory keeps all agent skills **repo-local** (zero writes to global agent config directories).
+All agent skills live **repo-local** inside `.agents/skills/` and are committed directly to Git (zero global writes, zero live upstream cloning in setup or CI).
 
-## Committed (Repo-Owned)
+## Committed Skills
 
-- `bootstrap-agent-blueprint/` — Manual Day-0 onboarding checklist (`disable-model-invocation: true`, invoke explicitly via `/bootstrap-agent-blueprint`) linking to root [`BOOTSTRAP.md`](../../BOOTSTRAP.md).
-- `README.md` — This file.
+| Skill | Invocation | Purpose |
+|---|---|---|
+| [`deep-tdd`](./deep-tdd/SKILL.md) | Auto / on-demand | Deep modules behind narrow `index.ts` seams, dependency deepening strategy, and vertical-slice seam-level TDD with explicit adapter fakes. |
+| [`wiki-author`](./wiki-author/SKILL.md) | Auto / on-demand | Authoring and validating `wiki/` concepts, active domain modeling in `wiki/glossary.md`, high-bar ADRs in `wiki/adr/`, module docs, and promoted specs. |
+| [`bootstrap-agent-blueprint`](./bootstrap-agent-blueprint/SKILL.md) | Manual (`/bootstrap-agent-blueprint`) | One-shot Day-0 onboarding checklist (`disable-model-invocation: true`). Safe to delete once your downstream project is bootstrapped. |
 
-## Freshly Synced Upstream Skills (Gitignored in Template Repo)
+## Design Philosophy
 
-Run `pnpm skills:sync` (executed automatically by `pnpm setup`) to fetch fresh copies of 5 upstream skills directly into `.agents/skills/`:
-
-| Skill | Upstream Repository | License | Purpose |
-|---|---|---|---|
-| `codebase-design` | `mattpocock/skills` (`skills/engineering/codebase-design`) | MIT | Deep modules behind narrow `index.ts` seams |
-| `domain-modeling` | `mattpocock/skills` (`skills/engineering/domain-modeling`) | MIT | Ubiquitous glossary (`wiki/glossary.md`) & ADRs (`wiki/adr/`) |
-| `tdd` | `mattpocock/skills` (`skills/engineering/tdd`) | MIT | Vertical-slice TDD against public seams with adapter fakes |
-| `okf-consume` | `open-knowledge-format/open-knowledge-format` (`skills/okf-consume`) | Apache-2.0 | Progressive-disclosure reading of `wiki/` |
-| `okf-generate` | `open-knowledge-format/open-knowledge-format` (`skills/okf-generate`) | Apache-2.0 | Authoring OKF v0.3 concepts + upstream `scripts/validate.py` |
-
-## Refreshing or Pinning Versions
-
-```bash
-# Refresh to latest upstream HEAD (default)
-pnpm skills:sync -- --latest
-
-# Pin specific upstream commit SHAs in a downstream repository
-pnpm skills:sync -- --pin matt=<commit-sha> --pin okf=<commit-sha>
-```
-
-Downstream repositories created from this template may either keep these 5 directories gitignored (always fresh on `pnpm setup`) or remove them from `.gitignore` after pinning to commit exact skill snapshots.
+Instead of syncing unmodified third-party skill trees from incompatible ecosystems and patching over their collisions with negative overrides in `AGENTS.md`, this repository distills the highest-leverage practices (from `mattpocock/skills` MIT and Open Knowledge Format v0.3 Apache-2.0) into two small, conflict-free skills aligned directly with `.dependency-cruiser.cjs` and `scripts/wiki-lint.ts`.
