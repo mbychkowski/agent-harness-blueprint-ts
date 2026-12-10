@@ -64,43 +64,13 @@ Transient planning uses [google/elephant-goldfish-model](https://github.com/goog
 
 ---
 
-## Customizing for a New Project
+## Day-0 Setup
 
-### `@blueprint/*` Rename Checklist
+Once `pnpm setup` finishes, open the repo in your coding agent and run `/bootstrap-agent-blueprint` (a manual-only skill in [.agents/skills/bootstrap-agent-blueprint/SKILL.md](./.agents/skills/bootstrap-agent-blueprint/SKILL.md)). It walks through renaming the `@blueprint/*` workspace scope, initializing `wiki/index.md` and `wiki/glossary.md`, replacing or removing the reference `health` slice, and starting your first feature spec in `.egm/`.
 
-Replace `@blueprint` with your scope (e.g. `@acme`) across:
-- `packages/domain/package.json`, `apps/api/package.json`, `apps/web/package.json`
-- `package.json` (`build`, `dev:*` filters)
-- `tsconfig.base.json` and `.dependency-cruiser.cjs` (`customConditions` / `conditionNames`: `@blueprint/source`)
-- Source imports in `apps/api/src/**` and `apps/web/src/**`
-- `wiki/index.md` (`title`, `description`, `license`)
+## Using This Harness on Other Stacks
 
-### Cloning or Removing the Reference `health` Vertical Slice
-
-The `health` slice demonstrates every architectural boundary:
-- `packages/domain/src/health/` — pure domain types and logic
-- `apps/api/src/modules/health/` — deep module seam (`index.ts`) hiding `internal/`
-- `apps/web/src/features/health/` — feature seam (`index.ts`) hiding `internal/`
-- `wiki/modules/health.md` — matching OKF v0.3 module concept
-
-To **clone** it for a new feature `<name>`: copy those 3 directories + `wiki/modules/<name>.md`, register the module in `apps/api/src/app.ts` and `wiki/modules/index.md`, then run `pnpm verify:ci`.
-
-To **remove** it once your own modules exist: delete those 3 directories, remove the route from `apps/api/src/app.ts` and component from `apps/web/src/App.tsx`, and mark `wiki/modules/health.md` deprecated (or remove it and its link in `wiki/modules/index.md`).
-
----
-
-## Publishing as a GitHub Template & Gist
-
-This repository is initialized locally and never pushed automatically. When you're ready to publish:
-
-```bash
-# Publish as a GitHub Template repository
-gh repo create agent-harness-blueprint-ts --public --source=. --remote=origin --push
-gh repo edit --enable-template
-
-# Publish BOOTSTRAP.md as a standalone stack-agnostic GitHub Gist
-gh gist create BOOTSTRAP.md --public --desc "Stack-agnostic Agent Harness Blueprint (OKF v0.3 + EGM + Guardrails)"
-```
+Not using TypeScript? Copy or feed [BOOTSTRAP.md](./BOOTSTRAP.md) directly into any coding agent to apply the same 5-layer harness (OKF v0.3 wiki, EGM planning, Cold Goldfish audits, and seam guardrails) to Python, Go, Rust, or JVM projects.
 
 ---
 
