@@ -8,7 +8,7 @@ This repository uses a 3-layer agentic architecture:
 
 ## 1. Architecture & Testing Invariants
 
-- **Deep Module Seams:** Expose a narrow public entrypoint in `index.ts` and hide private implementation files inside `internal/`. Production imports across slices or from outside a slice must go through `index.ts` only.
+- **Deep Module Seams:** Expose a narrow public entrypoint in `index.ts` and hide private implementation files inside `internal/`. Production imports across slices or from outside a slice must go through `index.ts` only, and `internal/` files MUST NOT import back from `../index.ts` (avoid circular dependencies; use structural typing or a non-`internal` sibling `contract.ts` if shared types are needed).
 - **Pure Domain Package:** Keep `packages/domain` pure TypeScript with zero `node:`, `apps/`, or arbitrary runtime npm imports (only `zod` / `zod/mini` is allowlisted for shared runtime schemas per ADR 001).
 - **Strict Web-to-API Decoupling:** Never import `apps/api` from `apps/web` or vice versa in production code. Share transport schemas and endpoint constants via `@blueprint/domain`, and verify HTTP alignment in `contracts/`.
 - **Seam-Level Testing & Holdout Oracles (ADR 003):** Place vertical-slice behavioral tests under `contracts/<slice>/` exercising public `index.ts` seams using explicit adapter fakes (`*.fake.ts`, excluded from production builds). `.fallowrc.json` mechanically blocks `contracts/**` from importing `internal/`. Reserve co-located workspace tests (`packages/**/*.test.ts`, `apps/**/*.test.{ts,tsx}`) for durable shell/platform units or rare targeted pure internal helper tests when testing through `index.ts` would obscure edge cases. Production code may never import tests or fakes.

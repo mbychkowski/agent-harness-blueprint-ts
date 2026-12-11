@@ -20,7 +20,9 @@ const KEPT_CONTRACT_FILES = new Set(["contracts/web-test-setup.ts"]);
 
 export interface RegenManifest {
   readonly slice: string;
-  readonly headCommit: string;
+  readonly sourceRepoDir: string;
+  readonly sourceHeadCommit: string;
+  readonly baselineCommit: string;
   readonly wipedInternalDirs: readonly string[];
   readonly protectedHashes: Readonly<Record<string, string>>;
 }
@@ -38,7 +40,8 @@ export interface PrepareRegenOptions {
 export interface PrepareRegenResult {
   readonly worktreeDir: string;
   readonly manifestPath: string;
-  readonly headCommit: string;
+  readonly sourceHeadCommit: string;
+  readonly baselineCommit: string;
   readonly wipedInternalDirs: readonly string[];
   readonly inputBundle: readonly string[];
 }
@@ -87,6 +90,40 @@ function runGitChecked(cwd: string, args: readonly string[]): string {
     );
   }
   return result.stdout;
+}
+
+function extractGitArchive(
+  repoDir: string,
+  commit: string,
+  targetDir: string,
+  pathspecs: readonly string[] = [],
+): void {
+  const archiveArgs = [
+    "archive",
+    "--format=tar",
+    commit,
+    ...(pathspecs.length > 0 ? ["--", ...pathspecs] : []),
+  ];
+  const archive = spawnSync("git", archiveArgs, {
+    cwd: repoDir,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (archive.status !== 0 || !archive.stdout) {
+    const stderr = archive.stderr ? archive.stderr.toString("utf8").trim() : "";
+    throw new Error(
+      `git ${archiveArgs.join(" ")} failed (${String(archive.status)}): ${stderr}`,
+    );
+  }
+
+  const extract = spawnSync("tar", ["-x", "-C", targetDir], {
+    input: archive.stdout,
+    encoding: "utf8",
+  });
+  if (extract.status !== 0) {
+    throw new Error(
+      `tar extract into ${targetDir} failed (${String(extract.status)}): ${extract.stderr?.trim() || ""}`,
+    );
+  }
 }
 
 function sha256File(filePath: string): string {
@@ -264,13 +301,17 @@ export function prepareRegenExperiment(
     }
   }
 
-  const headCommit = runGitChecked(repoDir, ["rev-parse", "HEAD"]).trim();
+  const sourceRepoDir = path.resolve(repoDir);
+  const sourceHeadCommit = runGitChecked(sourceRepoDir, [
+    "rev-parse",
+    "HEAD",
+  ]).trim();
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const worktreeDir = options.worktreeDir
-    ? path.resolve(repoDir, options.worktreeDir)
+    ? path.resolve(sourceRepoDir, options.worktreeDir)
     : path.join(os.tmpdir(), `regen-${slice}-${timestamp}`);
   const manifestPath = options.manifestPath
-    ? path.resolve(repoDir, options.manifestPath)
+    ? path.resolve(sourceRepoDir, options.manifestPath)
     : `${worktreeDir}.manifest.json`;
 
   const candidateInternalDirs = [
@@ -279,24 +320,47 @@ export function prepareRegenExperiment(
     `apps/web/src/features/${slice}/internal`,
   ];
 
-  runGitChecked(repoDir, [
-    "worktree",
-    "add",
-    "--detach",
-    worktreeDir,
-    headCommit,
-  ]);
+  // Export history-free snapshot via git archive so the synthesis agent cannot
+  // inspect original internal/ code or holdout contracts/ via git diff/show/checkout.
+  mkdirSync(worktreeDir, { recursive: true });
+  extractGitArchive(sourceRepoDir, sourceHeadCommit, worktreeDir);
 
   const wipedInternalDirs = candidateInternalDirs.filter((relDir) =>
     existsSync(path.join(worktreeDir, relDir)),
   );
 
   if (wipedInternalDirs.length === 0) {
-    runGit(repoDir, ["worktree", "remove", "--force", worktreeDir]);
+    rmSync(worktreeDir, { recursive: true, force: true });
     throw new Error(
       `No internal/ directories found for slice '${slice}' (includeDomain=${String(includeDomain)})`,
     );
   }
+
+  for (const relDir of wipedInternalDirs) {
+    const fullDir = path.join(worktreeDir, relDir);
+    rmSync(fullDir, { recursive: true, force: true });
+    mkdirSync(fullDir, { recursive: true });
+  }
+
+  blindContractsDir(worktreeDir);
+
+  // Initialize an isolated repo with a single already-blinded baseline commit
+  // before pnpm install so node_modules/ stays untracked and Biome VCS works.
+  runGitChecked(worktreeDir, ["init"]);
+  runGitChecked(worktreeDir, ["add", "-A"]);
+  runGitChecked(worktreeDir, [
+    "-c",
+    "user.name=Blind Regen Baseline",
+    "-c",
+    "user.email=blind-regen@local",
+    "commit",
+    "-m",
+    "chore: blinded synthesis baseline",
+  ]);
+  const baselineCommit = runGitChecked(worktreeDir, [
+    "rev-parse",
+    "HEAD",
+  ]).trim();
 
   if (!options.skipInstall) {
     const install = spawnSync(
@@ -309,20 +373,12 @@ export function prepareRegenExperiment(
       },
     );
     if (install.status !== 0) {
-      runGit(repoDir, ["worktree", "remove", "--force", worktreeDir]);
+      rmSync(worktreeDir, { recursive: true, force: true });
       throw new Error(
-        `pnpm install failed in worktree (${String(install.status)}): ${install.stderr || install.stdout}`,
+        `pnpm install failed in sandbox (${String(install.status)}): ${install.stderr || install.stdout}`,
       );
     }
   }
-
-  for (const relDir of wipedInternalDirs) {
-    const fullDir = path.join(worktreeDir, relDir);
-    rmSync(fullDir, { recursive: true, force: true });
-    mkdirSync(fullDir, { recursive: true });
-  }
-
-  blindContractsDir(worktreeDir);
 
   const protectedFiles = collectProtectedFiles(worktreeDir, slice);
   const protectedHashes: Record<string, string> = {};
@@ -332,7 +388,9 @@ export function prepareRegenExperiment(
 
   const manifest: RegenManifest = {
     slice,
-    headCommit,
+    sourceRepoDir,
+    sourceHeadCommit,
+    baselineCommit,
     wipedInternalDirs,
     protectedHashes,
   };
@@ -357,7 +415,8 @@ export function prepareRegenExperiment(
   return {
     worktreeDir,
     manifestPath,
-    headCommit,
+    sourceHeadCommit,
+    baselineCommit,
     wipedInternalDirs,
     inputBundle,
   };
@@ -373,9 +432,9 @@ export function verifyRegenExperiment(
   const violations: string[] = [];
 
   const currentHead = runGitChecked(worktreeDir, ["rev-parse", "HEAD"]).trim();
-  if (currentHead !== manifest.headCommit) {
+  if (currentHead !== manifest.baselineCommit) {
     violations.push(
-      `HEAD commit drift detected: expected ${manifest.headCommit}, found ${currentHead}`,
+      `HEAD commit drift detected: expected ${manifest.baselineCommit}, found ${currentHead}`,
     );
   }
 
@@ -422,15 +481,6 @@ export function verifyRegenExperiment(
       continue;
     }
 
-    const isBlindedContractDeletion =
-      entry.path.startsWith("contracts/") &&
-      !KEPT_CONTRACT_FILES.has(entry.path) &&
-      (entry.status === " D" || entry.status === "D ");
-
-    if (isBlindedContractDeletion) {
-      continue;
-    }
-
     violations.push(
       `Disallowed workspace change [${entry.status}]: ${entry.path}`,
     );
@@ -440,16 +490,15 @@ export function verifyRegenExperiment(
     return { ok: false, violations };
   }
 
-  // Restore holdout contracts verbatim from headCommit
+  // Restore holdout contracts verbatim from sourceRepoDir at sourceHeadCommit
   const contractsDir = path.join(worktreeDir, "contracts");
   rmSync(contractsDir, { recursive: true, force: true });
-  runGitChecked(worktreeDir, [
-    "checkout",
-    manifest.headCommit,
-    "--",
-    "contracts",
-  ]);
-  runGit(worktreeDir, ["reset", "HEAD", "--", "contracts"]);
+  extractGitArchive(
+    manifest.sourceRepoDir,
+    manifest.sourceHeadCommit,
+    worktreeDir,
+    ["contracts"],
+  );
 
   if (options.skipRun) {
     return { ok: true, violations: [] };
@@ -510,9 +559,10 @@ function runCli(): void {
       allowDirty: values["allow-dirty"],
     });
 
-    console.log(`Prepared blind-regeneration worktree: ${result.worktreeDir}`);
+    console.log(`Prepared blinded synthesis sandbox: ${result.worktreeDir}`);
     console.log(`Manifest (tamper-evident): ${result.manifestPath}`);
-    console.log(`HEAD commit: ${result.headCommit}`);
+    console.log(`Source HEAD commit: ${result.sourceHeadCommit}`);
+    console.log(`Blinded baseline commit: ${result.baselineCommit}`);
     console.log("\nWiped disposable internal/ directories:");
     for (const dir of result.wipedInternalDirs) {
       console.log(`  - ${dir}`);

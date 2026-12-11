@@ -4,9 +4,9 @@ title: "003: Holdout Contract Oracles and Durable Layer 2 Seams"
 description: Isolate slice behavioral tests as seam-only holdout oracles under contracts/ with zero internal/ imports, lift durable contracts onto Layer 2 index.ts seams, and isolate React contract test types.
 tags: [architecture, contracts, holdout-oracles, seams, testing]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T16:45:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T17:05:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T16:45:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T17:05:00Z" }
 sources:
   - id: adr-001
     resource: /adr/001-fallow-boundaries-zod-mini-and-contract-tests.md
@@ -49,7 +49,7 @@ In [ADR 001](./001-fallow-boundaries-zod-mini-and-contract-tests.md), slice beha
 4. **Isolated Toolchain & `@types` Pinning:**
    - Share React and `@vitejs/plugin-react` versions via `pnpm-workspace.yaml` `catalog:`, declare React Testing Library devDependencies at root for `contracts/**/*.test.tsx`, add `tsconfig.contracts-web.json` and a `contracts-web` Vitest project, and pin `"types"` explicitly across all tsconfigs (`[]` in `packages/domain`, `["node"]` in `apps/api` and `tsconfig.tools.json`, `["react", "react-dom"]` in `apps/web`, `["node", "react", "react-dom"]` in `tsconfig.contracts-web.json`).
 5. **Tamper-Evident Blind-Regeneration Harness:**
-   - Provide `scripts/blind-regen.ts` (`pnpm regen:prepare` / `pnpm regen:verify`) to run isolated worktree trials that wipe target `internal/` directories, blind `contracts/` holdouts (retaining assertion-free `contracts/web-test-setup.ts` so `pnpm typecheck` stays usable during synthesis), verify `HEAD` and SHA-256 integrity of Layer 1/2/config files, restore `contracts/`, and run `pnpm test:contracts` and `pnpm verify:ci`.[^adr-002]
+   - Provide `scripts/blind-regen.ts` (`pnpm regen:prepare` / `pnpm regen:verify`) to run isolated, history-free `git archive` trials that wipe target `internal/` directories, blind `contracts/` holdouts (retaining assertion-free `contracts/web-test-setup.ts` so `pnpm typecheck` stays usable during synthesis), initialize a single blinded baseline commit (preventing `git diff`/`show`/`checkout` leakage), verify baseline `HEAD` and SHA-256 integrity of Layer 1/2/config files, restore `contracts/` from the source repository, and run `pnpm test:contracts` and `pnpm verify:ci`.[^adr-002]
 
 ## Considered Options
 

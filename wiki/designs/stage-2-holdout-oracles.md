@@ -4,9 +4,9 @@ title: "Stage 2: Holdout Contract Oracles, Durable Layer 2 Seams & Blind-Regener
 description: Promote health slice behavioral tests into seam-only holdout oracles under contracts/, harden Layer 2 seams to survive internal/ wipes, isolate React test types, and add a tamper-evident blind-regeneration harness.
 tags: [design-spec, contracts, holdout-oracles, stage-2]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T16:45:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T17:05:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T16:45:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T17:05:00Z" }
 sources:
   - id: adr-002
     resource: /adr/002-okf-v03-living-spec-and-layer-separation.md
@@ -69,10 +69,10 @@ Building on [ADR 002](../adr/002-okf-v03-living-spec-and-layer-separation.md) an
 ## 3. Blind-Regeneration Experiment Protocol & Rubric
 
 1. **Prepare (`pnpm regen:prepare -- --slice <name> [--no-domain] [--worktree <dir>] [--skip-install] [--allow-dirty]`):**
-   - Creates a detached git worktree from `HEAD` (warning/failing on dirty Layer 1/2/contracts files unless `--allow-dirty`), installs offline deps (`CI=1`) unless `--skip-install`, wipes the target slice's `internal/` directories (domain optional via `--no-domain`), deletes all holdout test files under `contracts/` while keeping `contracts/web-test-setup.ts` (zero assertions) so `pnpm typecheck` does not fail with `TS18003`, and writes a SHA-256 manifest outside the worktree covering Layer 1, Layer 2, and harness config files.
+   - Exports a **history-free** snapshot of `HEAD` via `git archive` into an isolated temp directory (failing on dirty Layer 1/2/3/config files unless `--allow-dirty`), wipes the target slice's `internal/` directories (domain optional via `--no-domain`), deletes all holdout test files under `contracts/` while keeping `contracts/web-test-setup.ts` (zero assertions) so `pnpm typecheck` does not fail with `TS18003`, initializes a fresh single-commit blinded git baseline (so `git diff`/`show`/`checkout` cannot leak original `internal/` code or holdout `contracts/`), installs offline deps (`CI=1`) unless `--skip-install`, and writes a SHA-256 manifest outside the sandbox recording `sourceRepoDir`, `sourceHeadCommit`, `baselineCommit`, `wipedInternalDirs`, and protected Layer 1, Layer 2, and harness config hashes.
    - Prints the exact synthesis input bundle and synthesis-safe verification commands (`pnpm lint`, `pnpm typecheck`, `pnpm arch:check`, `pnpm deadcode`, `pnpm vitest run --project domain --project api --project web`, `pnpm build`).
 2. **Verify (`pnpm regen:verify -- --worktree <dir> --manifest <file> [--skip-run]`):**
-   - Verifies `git rev-parse HEAD === manifest.headCommit` (blocking commit tampering), checks SHA-256 of every protected file, checks `git status --porcelain=v1 -z --untracked-files=all` so every modified/added/untracked path lies exclusively inside `wipedInternalDirs` (allowing only pure deletions of blinded `contracts/` files), cleanly removes and restores `contracts/` from `headCommit`, and runs `pnpm test:contracts` and `pnpm verify:ci`.
+   - Verifies `git rev-parse HEAD === manifest.baselineCommit` (blocking commit tampering), checks SHA-256 of every protected file, checks `git status --porcelain=v1 -z --untracked-files=all` so every modified, renamed, or untracked path lies exclusively inside `wipedInternalDirs`, cleanly removes and restores `contracts/` verbatim from `manifest.sourceRepoDir` at `manifest.sourceHeadCommit` via `git archive`, and runs `pnpm test:contracts` and `pnpm verify:ci`.
 3. **Trial Failure Taxonomy Rubric:**
    - Record model/agent, slice scope (`domain+api+web` vs `api+web`), 1st-pass compile, 1st-pass holdout contracts, and iterations to green.
    - Classify each failure into: **`L1`** (spec omission/ambiguity in `wiki/`), **`L2`** (missing type/signature on Layer 2 seam), **`L3`** (brittle un-specced oracle), or **`Synth`** (agent violated a clear Layer 1/2 requirement).

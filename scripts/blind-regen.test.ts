@@ -116,6 +116,26 @@ describe("blind-regen harness", () => {
       existsSync(path.join(worktreeDir, "contracts/web-test-setup.ts")),
     ).toBe(true);
 
+    // Physical blinding: isolated git repo has 1 commit and cannot see source commit,
+    // original internal/ files, or holdout contracts/ via git show/log/diff.
+    expect(prepared.baselineCommit).not.toBe(prepared.sourceHeadCommit);
+    const logCount = spawnSync("git", ["rev-list", "--count", "HEAD"], {
+      cwd: worktreeDir,
+      encoding: "utf8",
+    });
+    expect(logCount.stdout.trim()).toBe("1");
+    const leakShow = spawnSync("git", ["show", prepared.sourceHeadCommit], {
+      cwd: worktreeDir,
+      encoding: "utf8",
+    });
+    expect(leakShow.status).not.toBe(0);
+    const leakCheckout = spawnSync(
+      "git",
+      ["checkout", "HEAD", "--", "apps/api/src/modules/health/internal"],
+      { cwd: worktreeDir, encoding: "utf8" },
+    );
+    expect(leakCheckout.status).not.toBe(0);
+
     // Simulate legitimate synthesis inside wiped internal/ dirs only
     writeFileSync(
       path.join(
@@ -264,7 +284,15 @@ describe("blind-regen harness", () => {
 
     // Also test HEAD commit drift tamper
     git(worktreeDir, ["add", "wiki/modules/health.md"]);
-    git(worktreeDir, ["commit", "-m", "tamper commit"]);
+    git(worktreeDir, [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "-m",
+      "tamper commit",
+    ]);
     const commitDrift = verifyRegenExperiment({
       worktreeDir,
       manifestPath,
