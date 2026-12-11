@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -19,79 +25,692 @@ function createFixture(files: Record<string, string>): string {
   return root;
 }
 
+const VALID_ROOT_INDEX = [
+  "---",
+  'okf_version: "0.3"',
+  "title: Test Knowledge Base",
+  "description: Minimal conformant OKF v0.3 bundle for unit tests.",
+  "license: MIT",
+  "---",
+  "",
+  "# Test Knowledge Base",
+  "",
+  "- [Glossary](./glossary.md)",
+  "",
+].join("\n");
+
+const VALID_GLOSSARY = [
+  "---",
+  "type: Glossary",
+  "title: Ubiquitous Glossary",
+  "description: Core domain terms.",
+  "status: stable",
+  'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+  'verified: { by: "human:reviewer", at: "2026-12-11T10:05:00Z" }',
+  "---",
+  "",
+  "# Ubiquitous Glossary",
+  "",
+  "## HealthStatus",
+  "",
+  "Snapshot of service health. Internals live under `internal/`.",
+  "",
+].join("\n");
+
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-describe("wiki-lint", () => {
-  it("passes on valid wiki links, repo source links, heading anchors, and ignores code blocks", () => {
+describe("wiki-lint (OKF v0.3)", () => {
+  it("passes with zero errors and zero warnings on a conformant OKF v0.3 bundle", () => {
     const root = createFixture({
       "packages/domain/src/health/index.ts": "export {};\n",
+      "contracts/health.contract.test.ts": "export {};\n",
       "wiki/index.md": [
-        "# Wiki",
+        "---",
+        'okf_version: "0.3"',
+        "title: Blueprint Wiki",
+        "description: Living specification bundle.",
+        "license: MIT",
+        "---",
+        "",
+        "# Blueprint Wiki",
+        "",
         "- [Glossary](./glossary.md#healthstatus)",
-        "- [Source](../packages/domain/src/health/index.ts)",
-        "- [Same File](#wiki)",
+        "- [Modules](./modules/index.md)",
+        "- [Journeys](./journeys/index.md)",
+        "- [Same File](#blueprint-wiki)",
         "- [External](https://example.com/docs)",
         "- Inline code `[Broken](./missing.md)` is ignored",
         "```md",
         "[Also Ignored](./does-not-exist.md)",
         "```",
       ].join("\n"),
-      "wiki/glossary.md": "# Glossary\n\n## HealthStatus\n\nSnapshot.\n",
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/modules/index.md": "# Modules\n\n- [Health](./health.md)\n",
+      "wiki/modules/health.md": [
+        "---",
+        "type: Module Spec",
+        "title: Health Module",
+        "description: Public health contract.",
+        "tags: [health, reference]",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        "verified:",
+        '  - { by: "process:verify-ci", at: "2026-12-11T10:00:00Z" }',
+        "sources:",
+        "  - id: glossary-ref",
+        "    resource: /glossary.md",
+        "    title: Glossary",
+        '    author: "team:platform"',
+        "    usage_count: 10",
+        '    last_modified: "2026-12-10"',
+        '    usage_window: { from: "2026-12-01", to: "2026-12-10" }',
+        "x-blueprint-seams:",
+        "  - packages/domain/src/health/index.ts",
+        "x-blueprint-oracles:",
+        "  - contracts/health.contract.test.ts",
+        "---",
+        "",
+        "# Health Module",
+        "",
+        "See [HealthStatus](../glossary.md#healthstatus).[^glossary-ref]",
+        "",
+        "[^glossary-ref]: Glossary",
+      ].join("\n"),
+      "wiki/journeys/index.md":
+        "# Journeys\n\n- [Health Check](./health-check.md)\n",
+      "wiki/journeys/health-check.md": [
+        "---",
+        "type: User Journey",
+        "title: Service Health Check",
+        "description: Operator verifies live health.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "human:reviewer", at: "2026-12-11T10:05:00Z" }',
+        "x-blueprint-oracles:",
+        "  - contracts/health.contract.test.ts",
+        "---",
+        "",
+        "# Service Health Check",
+        "",
+        "Uses [Health Module](../modules/health.md).",
+      ].join("\n"),
+      // Dot-files and dot-dirs must be ignored per OKF §3.2(4)
+      "wiki/.hidden/ignored.md": "not frontmatter at all [broken](./nope.md)\n",
+      "wiki/.notes.md": "ignored dotfile\n",
+      // Reserved log.md without frontmatter is valid per OKF §9
+      "wiki/modules/log.md": "# Log\n\n## 2026-12-11\n* Created health.\n",
     });
 
-    expect(lintWiki(root)).toEqual([]);
+    const result = lintWiki(root, {
+      strict: true,
+      now: new Date("2026-12-11T12:00:00Z"),
+    });
+    expect(result).toEqual({ errors: [], warnings: [] });
   });
 
-  it("rejects broken links, broken anchors, root-relative paths, and links escaping repo root", () => {
+  it("validates YAML 1.2 frontmatter syntax, unique keys, custom tags, and reserved index/log rules", () => {
     const root = createFixture({
       "wiki/index.md": [
-        "- [Broken](./nope.md)",
-        "- [Bad Anchor](./glossary.md#does-not-exist)",
-        "- [Bad Local Anchor](#missing-heading)",
-        "- [Root Relative](/glossary.md)",
-        "- [Escape Repo](../../outside.md)",
+        "---",
+        "okf_version: 0.3",
+        "type: ShouldNotExist",
+        "title: Root",
+        "---",
+        "",
+        "# Root",
       ].join("\n"),
-      "wiki/glossary.md": "# Glossary\n",
+      "wiki/modules/index.md": [
+        "---",
+        "title: Forbidden Frontmatter",
+        "---",
+        "",
+        "# Modules",
+      ].join("\n"),
+      "wiki/log.md": [
+        "---",
+        "title: Forbidden Log Frontmatter",
+        "---",
+        "",
+        "# Log",
+      ].join("\n"),
+      "wiki/dup.md": [
+        "---",
+        "type: Note",
+        "title: One",
+        "title: Two",
+        "description: Duplicate key test.",
+        "---",
+        "",
+        "# Dup",
+      ].join("\n"),
+      "wiki/custom-tag.md": [
+        "---",
+        "type: !custom Note",
+        "title: Custom Tag",
+        "description: Uses custom YAML tag.",
+        "---",
+        "",
+        "# Custom",
+      ].join("\n"),
+      "wiki/unclosed.md": "---\ntype: Note\n# Missing close\n",
     });
 
-    expect(lintWiki(root)).toEqual([
-      "wiki/index.md: broken link './nope.md'",
-      "wiki/index.md: broken anchor './glossary.md#does-not-exist'",
-      "wiki/index.md: broken anchor '#missing-heading'",
-      "wiki/index.md: use file-relative link instead of '/glossary.md'",
-      "wiki/index.md: link '../../outside.md' escapes repository root",
-    ]);
+    const { errors } = lintWiki(root);
+    expect(errors).toContain(
+      'wiki/index.md: okf_version must be the quoted string "0.3"',
+    );
+    expect(errors).toContain(
+      "wiki/index.md: reserved bundle-root index.md must not define 'type'",
+    );
+    expect(errors).toContain(
+      "wiki/index.md: bundle-root index.md requires non-empty 'description'",
+    );
+    expect(errors).toContain(
+      "wiki/index.md: bundle-root index.md requires non-empty 'license'",
+    );
+    expect(errors).toContain(
+      "wiki/modules/index.md: subdirectory index.md must not have frontmatter",
+    );
+    expect(errors).toContain("wiki/log.md: log.md must not have frontmatter");
+    expect(errors.some((e) => e.startsWith("wiki/dup.md: invalid YAML"))).toBe(
+      true,
+    );
+    expect(
+      errors.some(
+        (e) =>
+          e.startsWith("wiki/custom-tag.md:") && e.includes("custom YAML tag"),
+      ),
+    ).toBe(true);
+    expect(errors).toContain(
+      "wiki/unclosed.md: unclosed YAML frontmatter block",
+    );
   });
 
-  it("enforces module coverage, non-empty docs, orphan detection, and index links in strict mode", () => {
+  it("enforces managed vs custom concept type rules and missing type behavior", () => {
     const root = createFixture({
-      "wiki/index.md": "# Wiki\n",
-      "wiki/modules/index.md": "# Modules\n\n- [Health](./health.md)\n",
-      "wiki/modules/health.md": "# Health\n\nPublic contract.\n",
-      "wiki/modules/empty.md": "# Empty\n",
-      "wiki/modules/stale.md": "# Stale\n\nNo code module left.\n",
-      "wiki/modules/retired.md":
-        "# Retired\n\n- **Status:** Deprecated\n\nReplaced.\n",
-      "wiki/adr/index.md": "# ADRs\n",
-      "wiki/adr/001-decision.md": "# 001\n\nDecision.\n",
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": [
+        "---",
+        "type: WrongType",
+        "title: Glossary",
+        "description: Wrong type in managed file.",
+        "status: draft",
+        "---",
+        "",
+        "# Glossary",
+      ].join("\n"),
+      "wiki/adr/index.md": "# ADRs\n\n- [001](./001-test.md)\n",
+      "wiki/adr/001-test.md": [
+        "---",
+        "type: Note",
+        "title: 001",
+        "description: Wrong type in adr.",
+        "status: draft",
+        "---",
+        "",
+        "# 001",
+      ].join("\n"),
+      "wiki/untyped.md": "# Plain markdown without frontmatter\n",
+      "wiki/playbooks/oncall.md": [
+        "---",
+        "type: Playbook",
+        "title: Oncall Playbook",
+        "description: Custom section type.",
+        "status: draft",
+        "---",
+        "",
+        "# Oncall",
+      ].join("\n"),
+    });
+
+    const nonStrict = lintWiki(root, { strict: false });
+    expect(nonStrict.errors).toEqual([]);
+    expect(nonStrict.warnings).toContain(
+      "wiki/glossary.md: expected type 'Glossary' in managed section (found 'WrongType')",
+    );
+    expect(nonStrict.warnings).toContain(
+      "wiki/adr/001-test.md: expected type 'ADR' in managed section (found 'Note')",
+    );
+    expect(nonStrict.warnings).toContain(
+      "wiki/untyped.md: non-reserved markdown file is missing frontmatter 'type'",
+    );
+    expect(
+      nonStrict.warnings.some((w) => w.startsWith("wiki/playbooks/oncall.md:")),
+    ).toBe(false);
+
+    const strict = lintWiki(root, { strict: true });
+    expect(strict.errors).toContain(
+      "wiki/glossary.md: expected type 'Glossary' in managed section (found 'WrongType')",
+    );
+    expect(strict.errors).toContain(
+      "wiki/adr/001-test.md: expected type 'ADR' in managed section (found 'Note')",
+    );
+    expect(strict.errors).toContain(
+      "wiki/untyped.md: non-reserved markdown file is missing frontmatter 'type'",
+    );
+    // Custom section unknown type warns in strict, never errors (OKF §4.1 / §11.2)
+    expect(
+      strict.errors.some((e) => e.startsWith("wiki/playbooks/oncall.md:")),
+    ).toBe(false);
+    expect(strict.warnings).toContain(
+      "wiki/playbooks/oncall.md: unknown concept type 'Playbook' outside canonical set",
+    );
+  });
+
+  it("validates RFC 3339 timestamps, actors, footnotes, status, superseded_by, and OKF §11.2 null/empty fields", () => {
+    const root = createFixture({
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/adr/index.md":
+        "# ADRs\n\n- [001](./001-old.md)\n- [002](./002-new.md)\n",
+      "wiki/adr/001-old.md": [
+        "---",
+        "type: ADR",
+        "title: 001 Old",
+        "description: Deprecated ADR.",
+        "status: deprecated",
+        "superseded_by: /adr/002-new.md",
+        "stale_after: null",
+        "tags: []",
+        'verified: ""',
+        "---",
+        "",
+        "# 001 Old",
+      ].join("\n"),
+      "wiki/adr/002-new.md": [
+        "---",
+        "type: ADR",
+        "title: 002 New",
+        "description: Replacement ADR.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "human:reviewer", at: "2026-12-11T10:00:00Z" }',
+        "---",
+        "",
+        "# 002 New",
+      ].join("\n"),
+      "wiki/bad-meta.md": [
+        "---",
+        "type: Reference",
+        "title: Bad Metadata",
+        "description: Triggers metadata checks.",
+        "status: active",
+        "superseded_by: /glossary.md",
+        'stale_after: "2026-02-30"',
+        'generated: { by: "https://example.com", at: "2026-12-11T10:00:00" }',
+        "verified:",
+        '  - { by: "bad actor", at: "2026-12-11T25:00:00Z" }',
+        "sources:",
+        "  - id: dup-src",
+        "    resource: scope descriptor for queries",
+        "    usage_count: -5",
+        '    usage_window: { from: "2026-12-12", to: "2026-12-10" }',
+        "  - id: dup-src",
+        "    resource: file:///etc/passwd",
+        "---",
+        "",
+        "# Bad Metadata",
+        "",
+        "Claim with missing source.[^missing-src]",
+        "Claim with missing definition.[^dup-src]",
+        "",
+        "[^unused-def]: Never cited",
+      ].join("\n"),
+    });
+
+    const { errors } = lintWiki(root);
+    // Valid deprecated ADR with OKF §11.2 null/empty optional keys produces no errors
+    expect(errors.some((e) => e.startsWith("wiki/adr/001-old.md:"))).toBe(
+      false,
+    );
+
+    expect(errors).toContain(
+      "wiki/bad-meta.md: invalid status 'active' (expected draft, stable, or deprecated)",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: superseded_by is only valid when status is 'deprecated'",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: invalid RFC 3339 timestamp '2026-02-30' in stale_after",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: invalid actor 'https://example.com' in generated.by",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: invalid RFC 3339 timestamp '2026-12-11T10:00:00' in generated.at",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: invalid actor 'bad actor' in verified[0].by",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: invalid RFC 3339 timestamp '2026-12-11T25:00:00Z' in verified[0].at",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: sources[0].usage_count must be a non-negative finite number",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: sources[0].usage_window.from must be <= to",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: duplicate sources[].id 'dup-src'",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: sources[1].resource 'file:///etc/passwd' uses forbidden file: URI scheme",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: footnote '[^missing-src]' has no matching sources[].id",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: footnote '[^dup-src]' is missing its '[^dup-src]: ...' definition",
+    );
+    expect(errors).toContain(
+      "wiki/bad-meta.md: unused footnote definition '[^unused-def]:'",
+    );
+  });
+
+  it("emits non-blocking warnings for stale_after and unverified trust tiers (OKF §5.3, §5.5, §11.2)", () => {
+    const root = createFixture({
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/stale-and-unverified.md": [
+        "---",
+        "type: Reference",
+        "title: Stale Concept",
+        "description: Past review date and edited after last human verification.",
+        "status: stable",
+        'stale_after: "2026-12-01"',
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-10T12:00:00Z" }',
+        'verified: { by: "human:reviewer", at: "2026-12-09T12:00:00Z" }',
+        "---",
+        "",
+        "# Stale Concept",
+        "",
+        "Needs review.",
+      ].join("\n"),
+    });
+
+    const result = lintWiki(root, {
+      strict: false,
+      now: new Date("2026-12-11T00:00:00Z"),
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toContain(
+      "wiki/stale-and-unverified.md: concept is stale (stale_after 2026-12-01)",
+    );
+    expect(result.warnings).toContain(
+      "wiki/stale-and-unverified.md: stable concept is unverified (all verified events predate generated.at)",
+    );
+  });
+
+  it("enforces OKF §6 bundle-boundary links, bare-relative resolution, case sensitivity, symlinks, and body leading-/ warning", () => {
+    const root = createFixture({
+      "package.json": "{}\n",
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/links.md": [
+        "---",
+        "type: Reference",
+        "title: Link Checks",
+        "description: Tests OKF §6 link resolution.",
+        "status: draft",
+        "---",
+        "",
+        "# Link Checks",
+        "",
+        "- [Bare Relative](glossary.md#healthstatus)",
+        "- [Root Relative Body](/glossary.md)",
+        "- [Escape Bundle](../package.json)",
+        "- [Case Mismatch](./Glossary.md)",
+        "- [File Scheme](file:///etc/passwd)",
+        "- [Broken Anchor](./glossary.md#nope)",
+        "- [Bad Encoding](./%E0%A4%A.md)",
+        "- [Symlink Escape](./escape-link.md)",
+      ].join("\n"),
+    });
+
+    symlinkSync(
+      path.join(root, "package.json"),
+      path.join(root, "wiki", "escape-link.md"),
+    );
+
+    const { errors, warnings } = lintWiki(root);
+    // Bare relative link works cleanly
+    expect(errors.some((e) => e.includes("glossary.md#healthstatus"))).toBe(
+      false,
+    );
+    // Leading-/ in body is valid OKF §6, emits style warning only
+    expect(warnings).toContain(
+      "wiki/links.md: prefer file-relative link instead of '/glossary.md' in Markdown body",
+    );
+    expect(errors.some((e) => e.includes("'/glossary.md'"))).toBe(false);
+
+    expect(errors).toContain(
+      "wiki/links.md: link '../package.json' escapes wiki/ bundle root",
+    );
+    expect(errors).toContain("wiki/links.md: broken link './Glossary.md'");
+    expect(errors).toContain(
+      "wiki/links.md: link 'file:///etc/passwd' uses forbidden file: URI scheme",
+    );
+    expect(errors).toContain(
+      "wiki/links.md: broken anchor './glossary.md#nope'",
+    );
+    expect(errors).toContain(
+      "wiki/links.md: malformed percent-encoding in link './%E0%A4%A.md'",
+    );
+    expect(errors).toContain(
+      "wiki/links.md: link './escape-link.md' escapes wiki/ bundle root",
+    );
+  });
+
+  it("enforces surgical */internal/* bans and x-blueprint-* bindings across active and deprecated concepts", () => {
+    const root = createFixture({
+      "packages/domain/src/health/index.ts": "export {};\n",
+      "packages/domain/src/health/internal/secret.ts": "export {};\n",
+      "packages/domain/src/health/health.test.ts": "export {};\n",
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/modules/index.md":
+        "# Modules\n\n- [Health](./health.md)\n- [Retired](./retired.md)\n",
+      "wiki/modules/health.md": [
+        "---",
+        "type: Module Spec",
+        "title: Health",
+        "description: Leaks internal details.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "human:reviewer", at: "2026-12-11T10:00:00Z" }',
+        "x-blueprint-seams:",
+        "  - packages/domain/src/health/internal/secret.ts",
+        "  - packages/domain/src/health/health.test.ts",
+        "  - packages/domain/src/missing/index.ts",
+        "  - ../escape.ts",
+        "---",
+        "",
+        "# Health",
+        "",
+        "Implementation details live in internal/ directory.",
+      ].join("\n"),
+      "wiki/modules/retired.md": [
+        "---",
+        "type: Module Spec",
+        "title: Retired",
+        "description: Deprecated module whose old seam file was deleted.",
+        "status: deprecated",
+        "superseded_by: /modules/health.md",
+        "x-blueprint-seams:",
+        "  - packages/domain/src/deleted-module/index.ts",
+        "---",
+        "",
+        "# Retired",
+        "",
+        "Replaced by [Health](./health.md).",
+      ].join("\n"),
+      "wiki/designs/index.md": "# Designs\n\n- [Spec](./spec.md)\n",
+      "wiki/designs/spec.md": [
+        "---",
+        "type: Design Spec",
+        "title: Spec",
+        "description: Tests Tier 2 internal/<file> ban vs fenced example.",
+        "status: draft",
+        "---",
+        "",
+        "# Spec",
+        "",
+        "Abstract `internal/` mention is allowed in design specs, and fenced examples are skipped:",
+        "",
+        "```text",
+        "internal/example-only.ts",
+        "```",
+        "",
+        "But inline `internal/health-status.ts` is caught.",
+      ].join("\n"),
+    });
+
+    const { errors } = lintWiki(root);
+    // Deprecated module skips on-disk existence check for historical x-blueprint-seams
+    expect(errors.some((e) => e.startsWith("wiki/modules/retired.md:"))).toBe(
+      false,
+    );
+
+    expect(errors).toContain(
+      "wiki/modules/health.md: x-blueprint-seams entry 'packages/domain/src/health/internal/secret.ts' must not reference internal/",
+    );
+    expect(errors).toContain(
+      "wiki/modules/health.md: x-blueprint-seams entry 'packages/domain/src/health/health.test.ts' must not reference test or fake files",
+    );
+    expect(errors).toContain(
+      "wiki/modules/health.md: x-blueprint-seams target 'packages/domain/src/missing/index.ts' does not exist",
+    );
+    expect(errors).toContain(
+      "wiki/modules/health.md: x-blueprint-seams entry '../escape.ts' must be a repo-root-relative path without '..' segments",
+    );
+    expect(errors).toContain(
+      "wiki/modules/health.md: module and journey specs must not reference 'internal/'",
+    );
+    expect(errors).toContain(
+      "wiki/designs/spec.md: concrete 'internal/<file>' path reference is forbidden in wiki/",
+    );
+  });
+
+  it("enforces spec-first module coverage, journey oracles, non-empty bodies, and section indexes in strict mode", () => {
+    const root = createFixture({
       "packages/domain/src/health/index.ts": "export {};\n",
       "packages/domain/src/empty/index.ts": "export {};\n",
       "apps/api/src/modules/billing/index.ts": "export {};\n",
+      "contracts/health.contract.test.ts": "export {};\n",
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/modules/index.md": "# Modules\n\n- [Health](./health.md)\n",
+      "wiki/modules/health.md": [
+        "---",
+        "type: Module Spec",
+        "title: Health",
+        "description: Active health module.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "human:reviewer", at: "2026-12-11T10:00:00Z" }',
+        "x-blueprint-seams:",
+        "  - packages/domain/src/health/index.ts",
+        "x-blueprint-oracles:",
+        "  - contracts/health.contract.test.ts",
+        "---",
+        "",
+        "# Health",
+        "",
+        "Public contract.",
+      ].join("\n"),
+      // Frontmatter only + heading (no body text!) must fail non-empty check
+      "wiki/modules/empty.md": [
+        "---",
+        "type: Module Spec",
+        "title: Empty",
+        "description: Heading only.",
+        "status: draft",
+        "---",
+        "",
+        "# Empty",
+      ].join("\n"),
+      // Spec-first draft without code is ALLOWED
+      "wiki/modules/upcoming.md": [
+        "---",
+        "type: Module Spec",
+        "title: Upcoming",
+        "description: Spec-first draft before code exists.",
+        "status: draft",
+        "---",
+        "",
+        "# Upcoming",
+        "",
+        "Planned seam.",
+      ].join("\n"),
+      // Stable module without code or bindings FAILS
+      "wiki/modules/orphan.md": [
+        "---",
+        "type: Module Spec",
+        "title: Orphan",
+        "description: Stable without code.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "human:reviewer", at: "2026-12-11T10:00:00Z" }',
+        "---",
+        "",
+        "# Orphan",
+        "",
+        "No matching code directory.",
+      ].join("\n"),
+      // Stable journey without x-blueprint-oracles FAILS
+      "wiki/journeys/index.md": "# Journeys\n\n- [Checkout](./checkout.md)\n",
+      "wiki/journeys/checkout.md": [
+        "---",
+        "type: User Journey",
+        "title: Checkout",
+        "description: Missing oracle binding.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "human:reviewer", at: "2026-12-11T10:00:00Z" }',
+        "---",
+        "",
+        "# Checkout",
+        "",
+        "Journey body.",
+      ].join("\n"),
     });
 
-    expect(lintWiki(root)).toEqual([]);
-    expect(lintWiki(root, { strict: true })).toEqual([
+    const strict = lintWiki(root, { strict: true });
+    expect(strict.errors).toContain(
       "wiki/modules/billing.md: missing doc for module 'billing'",
+    );
+    expect(strict.errors).toContain(
       "wiki/modules/empty.md: module doc must contain a heading and body content",
-      "wiki/modules/stale.md: orphaned doc (no matching code module 'stale')",
+    );
+    expect(strict.errors).toContain(
+      "wiki/modules/orphan.md: orphaned stable module doc (no matching code module 'orphan')",
+    );
+    expect(strict.errors).toContain(
+      "wiki/modules/orphan.md: stable Module Spec requires at least one x-blueprint-seams entry",
+    );
+    expect(strict.errors).toContain(
+      "wiki/modules/orphan.md: stable Module Spec requires at least one x-blueprint-oracles entry",
+    );
+    expect(strict.errors).toContain(
+      "wiki/journeys/checkout.md: stable User Journey requires at least one x-blueprint-oracles entry",
+    );
+    expect(strict.errors).toContain(
       "wiki/modules/index.md: missing link to './empty.md'",
-      "wiki/modules/index.md: missing link to './retired.md'",
-      "wiki/modules/index.md: missing link to './stale.md'",
-      "wiki/adr/index.md: missing link to './001-decision.md'",
-    ]);
+    );
+    expect(strict.errors).toContain(
+      "wiki/modules/index.md: missing link to './orphan.md'",
+    );
+    expect(strict.errors).toContain(
+      "wiki/modules/index.md: missing link to './upcoming.md'",
+    );
+    // Draft module without code does NOT trigger orphan or seam-binding errors
+    expect(
+      strict.errors.some((e) => e.startsWith("wiki/modules/upcoming.md:")),
+    ).toBe(false);
   });
 });
