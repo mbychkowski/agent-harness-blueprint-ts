@@ -22,7 +22,8 @@
         "noMisusedPromises": "error"
       },
       "correctness": {
-        "noNestedComponentDefinitions": "error"
+        "noNestedComponentDefinitions": "error",
+        "useImportExtensions": "error"
       },
       "suspicious": {
         "noShadow": "error",

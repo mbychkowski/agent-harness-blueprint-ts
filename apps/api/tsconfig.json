@@ -1,10 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "exactOptionalPropertyTypes": true,
-    "rootDir": "src",
-    "outDir": "dist"
+    "exactOptionalPropertyTypes": true
   },
-  "references": [{ "path": "../../packages/domain" }],
   "include": ["src"]
 }

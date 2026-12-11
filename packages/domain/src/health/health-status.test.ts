@@ -92,7 +92,7 @@ describe("health-status", () => {
       ).toThrow(/Invalid HealthStatus payload: checks\.0\.detail:/);
     });
 
-    it("rejects empty check name and empty checkedAt", () => {
+    it("rejects empty check name and invalid ISO-8601 checkedAt", () => {
       expect(() =>
         parseHealthStatus({
           status: "ok",
@@ -100,6 +100,14 @@ describe("health-status", () => {
           checks: [{ name: "", state: "ok" }],
         }),
       ).toThrow(/Invalid HealthStatus payload:.*checkedAt:.*checks\.0\.name:/);
+
+      expect(() =>
+        parseHealthStatus({
+          status: "ok",
+          checkedAt: "not-a-timestamp",
+          checks: [{ name: "runtime", state: "ok" }],
+        }),
+      ).toThrow(/Invalid HealthStatus payload: checkedAt:/);
     });
 
     it("rejects invalid top-level status and check state enum values", () => {

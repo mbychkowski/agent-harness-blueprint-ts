@@ -5,7 +5,7 @@ import type { HealthStatus } from "@blueprint/domain";
 import type { HealthApiClient } from "../../../api/client.ts";
 import { StatusBadge } from "./StatusBadge.tsx";
 
-export interface HealthPanelProps {
+interface HealthPanelProps {
   readonly client: HealthApiClient;
 }
 

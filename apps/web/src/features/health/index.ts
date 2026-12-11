@@ -1,4 +1,1 @@
-export {
-  HealthPanel,
-  type HealthPanelProps,
-} from "./internal/HealthPanel.tsx";
+export { HealthPanel } from "./internal/HealthPanel.tsx";

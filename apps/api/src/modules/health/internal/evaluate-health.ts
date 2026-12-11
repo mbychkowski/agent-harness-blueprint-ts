@@ -20,12 +20,12 @@ export async function evaluateHealth(
 ): Promise<HealthStatus> {
   const activeProbes = probes.length > 0 ? probes : [defaultProbe];
   const results = await Promise.all(
-    activeProbes.map(async (probe): Promise<ServiceCheck> => {
+    activeProbes.map(async (probe, index): Promise<ServiceCheck> => {
       try {
         return await probe();
       } catch (error) {
         return {
-          name: "probe",
+          name: `probe-${index + 1}`,
           state: "down",
           detail: error instanceof Error ? error.message : "unknown error",
         };

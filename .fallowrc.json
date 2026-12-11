@@ -1,17 +1,14 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "entry": [
-    "apps/api/src/server.ts",
-    "apps/*/src/modules/*/index.ts",
-    "apps/*/src/features/*/index.ts"
-  ],
+  "entry": ["apps/api/src/server.ts"],
   "supportEntry": [
-    "scripts/wiki-lint.ts",
+    ".agents/skills/wiki-author/scripts/wiki-lint.ts",
     "vitest.config.ts",
     "vitest.setup.ts",
     "apps/web/vite.config.ts",
     "apps/web/src/test-setup.ts",
     "**/*.test.{ts,tsx}",
+    "**/*.fake.ts",
     "**/reset.d.ts"
   ],
   "ignorePatterns": [".egm/**"],

@@ -5,7 +5,7 @@
   "type": "module",
   "exports": {
     ".": {
-      "@blueprint/source": "./src/index.ts",
+      "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     }

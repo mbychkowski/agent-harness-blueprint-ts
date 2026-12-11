@@ -40,6 +40,6 @@ Use after Tier-2 implementation and before final pre-merge `wiki-author` sync. S
 Audit criteria:
 1. **Spec drift:** Missing acceptance criteria, behavioral or contract drift from `wiki/designs/<slug>.md`, or silent scope creep.
 2. **Boundary & test anti-patterns:** Impure domain logic, leaked internals, tautological assertions, or implementation-coupled tests beyond what static `depcruise` catches.
-3. **Wiki sync completeness:** Missing single-writer `wiki/` updates (`glossary.md`, `modules/`, `adr/`, `log.md`) and any stale-verification warnings from `pnpm wiki:lint:strict`.
+3. **Wiki sync completeness:** Missing single-writer `wiki/` updates (`glossary.md`, `modules/`, `adr/`, `log.md`) and any issues reported by `pnpm wiki:lint:strict`.
 
 Output: crisp pass/fail audit with exact `file:line` citations and required follow-ups.

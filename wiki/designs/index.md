@@ -1,6 +1,6 @@
 # Design Specifications
 
-Approved design specifications promoted from ephemeral `.egm/` drafts via `wiki-author` (`type: design-spec`, `status: stable`).
+Approved design specifications promoted from ephemeral `.egm/` drafts via `wiki-author`.
 
 ## Active Specs
 

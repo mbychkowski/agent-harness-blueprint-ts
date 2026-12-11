@@ -1,6 +1,5 @@
 export {
   aggregateHealthReport,
-  type HealthReport,
   type HealthState,
   HealthStateSchema,
   type HealthStatus,
