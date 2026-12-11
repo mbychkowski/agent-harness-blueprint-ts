@@ -7,9 +7,9 @@
     "scripts/**/*.test.ts",
     "vitest.config.ts",
     "vitest.setup.ts",
-    "contracts/web-test-setup.ts",
+    "gates/web-test-setup.ts",
     "apps/web/vite.config.ts",
-    "contracts/**/*.test.{ts,tsx}",
+    "gates/**/*.test.{ts,tsx}",
     "**/*.test.{ts,tsx}",
     "**/*.fake.ts",
     "**/reset.d.ts"
@@ -32,8 +32,8 @@
   "boundaries": {
     "zones": [
       {
-        "name": "contracts",
-        "patterns": ["contracts/**/*.{ts,tsx}"]
+        "name": "gates",
+        "patterns": ["gates/**/*.{ts,tsx}"]
       },
       {
         "name": "tests",
@@ -99,9 +99,9 @@
         "allow": ["web-shell", "web-feature", "domain-root", "domain-slice"]
       },
       {
-        "from": "contracts",
+        "from": "gates",
         "allow": [
-          "contracts",
+          "gates",
           "tests",
           "domain-root",
           "domain-slice",

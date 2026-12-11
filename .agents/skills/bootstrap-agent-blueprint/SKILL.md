@@ -28,7 +28,7 @@ description: ONLY run when explicitly invoked via /bootstrap-agent-blueprint. Do
    - Set truthful `generated` metadata and add `verified: [{ by: "human:<your-handle>", at: "<RFC3339>" }]` once you review the initialized docs.
 
 4. **Replace or clone the `health` slice & journey via `deep-tdd`:**
-   Use `packages/domain/src/health`, `apps/api/src/modules/health`, `apps/web/src/features/health`, `contracts/health/`, `wiki/modules/health.md`, and `wiki/journeys/health-check.md` (updating `x-blueprint-seams` and `x-blueprint-oracles` under `contracts/` without referencing `internal/`) as the template for your first real vertical slice, then verify with `pnpm verify:ci`.
+   Use `packages/domain/src/health`, `apps/api/src/modules/health`, `apps/web/src/features/health`, `gates/health.*.test.{ts,tsx}`, `wiki/modules/health.md`, and `wiki/journeys/health-check.md` (updating `x-blueprint-contracts` and `x-blueprint-gates` under `gates/` without referencing `internal/`) as the template for your first real vertical slice, then verify with `pnpm verify:ci`.
 
 5. **Optional Day-0 cleanup:**
    Once your downstream repository is bootstrapped, delete `.agents/skills/bootstrap-agent-blueprint/` so this one-shot onboarding skill no longer occupies any skill-list budget.

@@ -602,9 +602,22 @@ function validateBlueprintBindings(
   label: string,
   errors: string[],
 ): void {
+  const legacyRenames = [
+    ["x-blueprint-seams", "x-blueprint-contracts"],
+    ["x-blueprint-oracles", "x-blueprint-gates"],
+  ] as const;
+
+  for (const [legacyKey, replacementKey] of legacyRenames) {
+    if (Object.hasOwn(fm, legacyKey)) {
+      errors.push(
+        `${label}: legacy key '${legacyKey}' was renamed to '${replacementKey}'`,
+      );
+    }
+  }
+
   const keys = [
-    "x-blueprint-seams",
-    "x-blueprint-oracles",
+    "x-blueprint-contracts",
+    "x-blueprint-gates",
     "x-blueprint-config",
   ] as const;
 
@@ -644,7 +657,7 @@ function validateBlueprintBindings(
         );
         continue;
       }
-      if (key === "x-blueprint-seams" && TEST_OR_FAKE_PATTERN.test(item)) {
+      if (key === "x-blueprint-contracts" && TEST_OR_FAKE_PATTERN.test(item)) {
         errors.push(
           `${label}: ${key} entry '${item}' must not reference test or fake files`,
         );
@@ -1384,17 +1397,17 @@ function checkStrictCoverage(
         );
       }
       if (
-        !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-seams")
+        !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-contracts")
       ) {
         errors.push(
-          `wiki/${parsedDoc.relPosix}: stable Module Spec requires at least one x-blueprint-seams entry`,
+          `wiki/${parsedDoc.relPosix}: stable Module Spec requires at least one x-blueprint-contracts entry`,
         );
       }
       if (
-        !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-oracles")
+        !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-gates")
       ) {
         errors.push(
-          `wiki/${parsedDoc.relPosix}: stable Module Spec requires at least one x-blueprint-oracles entry`,
+          `wiki/${parsedDoc.relPosix}: stable Module Spec requires at least one x-blueprint-gates entry`,
         );
       }
     }
@@ -1402,10 +1415,10 @@ function checkStrictCoverage(
     if (
       section === "journeys" &&
       parsedDoc.effectiveStatus === "stable" &&
-      !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-oracles")
+      !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-gates")
     ) {
       errors.push(
-        `wiki/${parsedDoc.relPosix}: stable User Journey requires at least one x-blueprint-oracles entry`,
+        `wiki/${parsedDoc.relPosix}: stable User Journey requires at least one x-blueprint-gates entry`,
       );
     }
 
@@ -1416,12 +1429,12 @@ function checkStrictCoverage(
         parsedDoc.conceptType === "User Journey") &&
       parsedDoc.effectiveStatus !== "deprecated" &&
       parsedDoc.frontmatter &&
-      Array.isArray(parsedDoc.frontmatter["x-blueprint-oracles"])
+      Array.isArray(parsedDoc.frontmatter["x-blueprint-gates"])
     ) {
-      for (const entry of parsedDoc.frontmatter["x-blueprint-oracles"]) {
-        if (isNonEmptyString(entry) && !entry.startsWith("contracts/")) {
+      for (const entry of parsedDoc.frontmatter["x-blueprint-gates"]) {
+        if (isNonEmptyString(entry) && !entry.startsWith("gates/")) {
           errors.push(
-            `wiki/${parsedDoc.relPosix}: x-blueprint-oracles entry '${entry}' on Module Spec / User Journey must live under 'contracts/'`,
+            `wiki/${parsedDoc.relPosix}: x-blueprint-gates entry '${entry}' on Module Spec / User Journey must live under 'gates/'`,
           );
         }
       }

@@ -4,9 +4,9 @@ title: "Stage 1: OKF v0.3 Living Spec & Layer 1/2/3 Separation"
 description: Upgrade wiki/ to a conformant OKF v0.3 knowledge bundle decoupled from internal/ files, add wiki/journeys/, and enforce contract bindings via wiki-lint.ts.
 tags: [design-spec, okf, living-spec, stage-1]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T15:45:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T17:20:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T15:45:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T17:20:00Z" }
 sources:
   - id: okf-v03
     resource: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md
@@ -16,7 +16,7 @@ sources:
     title: "ADR 002: OKF v0.3 Living Spec and Layer Separation"
 x-blueprint-config:
   - .agents/skills/wiki-author/scripts/wiki-lint.ts
-x-blueprint-oracles:
+x-blueprint-gates:
   - .agents/skills/wiki-author/scripts/wiki-lint.test.ts
 ---
 
