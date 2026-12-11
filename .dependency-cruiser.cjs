@@ -53,14 +53,14 @@ module.exports = {
     {
       name: "domain-stays-pure",
       comment:
-        "packages/domain/src must remain pure TypeScript with zero apps/*, node:*, or npm runtime imports.",
+        "packages/domain/src must remain pure TypeScript with zero apps/*, node:*, or npm runtime imports except the allowlisted zod package.",
       severity: "error",
       from: {
         path: "^packages/domain/src/",
-        pathNot: "\\.test\\.ts$",
+        pathNot: "(\\.test\\.ts$|/reset\\.d\\.ts$)",
       },
       to: {
-        pathNot: "^packages/domain/src/",
+        pathNot: "(^packages/domain/src/|(^|/)node_modules/zod/)",
       },
     },
     {
@@ -85,6 +85,55 @@ module.exports = {
         circular: true,
       },
     },
+    {
+      name: "no-source-to-test-imports",
+      comment:
+        "Production source files must never import test files or test setup.",
+      severity: "error",
+      from: {
+        pathNot: "(\\.test\\.tsx?$|/test-setup\\.ts$)",
+      },
+      to: {
+        path: "(\\.test\\.tsx?$|/test-setup\\.ts$)",
+      },
+    },
+    {
+      name: "no-unlisted-dependencies",
+      comment: "Do not import phantom packages missing from package.json.",
+      severity: "error",
+      from: {},
+      to: {
+        dependencyTypes: ["npm-no-pkg"],
+      },
+    },
+    {
+      name: "no-dev-deps-in-source",
+      comment:
+        "Production source files under src/ must not import devDependencies.",
+      severity: "error",
+      from: {
+        path: "^(?:packages|apps)/[^/]+/src/",
+        pathNot: "(\\.test\\.tsx?$|/test-setup\\.ts$|/reset\\.d\\.ts$)",
+      },
+      to: {
+        dependencyTypes: ["npm-dev"],
+      },
+    },
+    {
+      name: "no-unreachable-source-files",
+      comment:
+        "Production source files must be reachable from a declared package/app entrypoint.",
+      severity: "error",
+      from: {
+        path: "^(packages/domain/src/index\\.ts|apps/api/src/server\\.ts|apps/web/src/main\\.tsx)$",
+      },
+      to: {
+        path: "^(?:packages/domain|apps/api|apps/web)/src/",
+        pathNot:
+          "((?:\\.test\\.tsx?$|\\.d\\.ts$|/test-setup\\.ts$|\\.fake\\.ts$)|^(?:packages/domain/src/index\\.ts|apps/api/src/server\\.ts|apps/web/src/main\\.tsx)$)",
+        reachable: false,
+      },
+    },
   ],
   options: {
     combinedDependencies: true,
@@ -92,7 +141,7 @@ module.exports = {
       path: "node_modules",
     },
     exclude: {
-      path: "(?:^|/)dist/",
+      path: "^(?:dist|packages/[^/]+/dist|apps/[^/]+/dist)/",
     },
     tsPreCompilationDeps: true,
     tsConfig: {

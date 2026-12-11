@@ -10,6 +10,7 @@
     "declarationMap": true,
     "sourceMap": true,
     "strict": true,
+    "noErrorTruncation": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,

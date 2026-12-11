@@ -6,6 +6,7 @@ const domainEntry = path.resolve(
   import.meta.dirname,
   "packages/domain/src/index.ts",
 );
+const consoleSetupFile = path.resolve(import.meta.dirname, "vitest.setup.ts");
 
 export default defineConfig({
   test: {
@@ -16,6 +17,7 @@ export default defineConfig({
           root: "./packages/domain",
           include: ["src/**/*.test.ts"],
           environment: "node",
+          setupFiles: [consoleSetupFile],
         },
       },
       {
@@ -29,6 +31,7 @@ export default defineConfig({
           root: "./apps/api",
           include: ["src/**/*.test.ts"],
           environment: "node",
+          setupFiles: [consoleSetupFile],
         },
       },
       {
@@ -43,7 +46,7 @@ export default defineConfig({
           root: "./apps/web",
           include: ["src/**/*.test.{ts,tsx}"],
           environment: "jsdom",
-          setupFiles: ["./src/test-setup.ts"],
+          setupFiles: [consoleSetupFile, "./src/test-setup.ts"],
         },
       },
       {
@@ -52,6 +55,7 @@ export default defineConfig({
           root: "./scripts",
           include: ["**/*.test.ts"],
           environment: "node",
+          setupFiles: [consoleSetupFile],
         },
       },
     ],

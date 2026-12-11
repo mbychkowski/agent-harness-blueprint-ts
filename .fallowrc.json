@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "entry": [
+    "apps/api/src/server.ts",
+    "apps/*/src/modules/*/index.ts",
+    "apps/*/src/features/*/index.ts"
+  ],
+  "supportEntry": [
+    "scripts/wiki-lint.ts",
+    "vitest.config.ts",
+    "vitest.setup.ts",
+    "apps/web/vite.config.ts",
+    "apps/web/src/test-setup.ts",
+    "**/*.test.{ts,tsx}",
+    "**/reset.d.ts"
+  ],
+  "ignorePatterns": [".egm/**"],
+  "rules": {
+    "unused-files": "error",
+    "unused-exports": "error",
+    "unused-types": "error",
+    "unused-class-members": "error",
+    "unused-component-props": "error",
+    "unused-dependencies": "error",
+    "unused-dev-dependencies": "error",
+    "type-only-dependencies": "error",
+    "test-only-dependencies": "error"
+  }
+}

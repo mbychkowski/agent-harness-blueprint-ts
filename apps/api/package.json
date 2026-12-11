@@ -9,7 +9,8 @@
   "dependencies": {
     "@blueprint/domain": "workspace:*",
     "@hono/node-server": "^1.14.4",
-    "hono": "^4.8.3"
+    "hono": "^4.8.3",
+    "zod": "^4.3.0"
   },
   "devDependencies": {
     "tsx": "^4.20.3"

@@ -6,14 +6,12 @@ export const systemClock: Clock = {
   now: () => new Date(),
 };
 
-export interface FakeClock extends Clock {
-  set(isoTimestamp: string): void;
-  advanceMs(ms: number): void;
-}
-
 export function createFakeClock(
   initialIso = "2026-12-09T00:00:00.000Z",
-): FakeClock {
+): Clock & {
+  set(isoTimestamp: string): void;
+  advanceMs(ms: number): void;
+} {
   let currentMs = Date.parse(initialIso);
   if (Number.isNaN(currentMs)) {
     throw new Error(`Invalid ISO timestamp: ${initialIso}`);

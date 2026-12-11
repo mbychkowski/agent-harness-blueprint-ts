@@ -1,7 +1,8 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
+import { parseApiEnv } from "./env.ts";
 
-const port = Number(process.env.PORT ?? 3001);
+const { port } = parseApiEnv(process.env);
 const app = createApp();
 
 serve({ fetch: app.fetch, port }, (info) => {

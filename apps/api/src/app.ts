@@ -5,12 +5,12 @@ import {
   type HealthProbe,
 } from "./modules/health/index.ts";
 
-export interface AppDependencies {
-  readonly clock?: Clock;
-  readonly probes?: readonly HealthProbe[];
-}
-
-export function createApp(deps: AppDependencies = {}): Hono {
+export function createApp(
+  deps: {
+    readonly clock?: Clock;
+    readonly probes?: readonly HealthProbe[];
+  } = {},
+): Hono {
   const app = new Hono();
   const health = createHealthModule({
     clock: deps.clock ?? systemClock,
