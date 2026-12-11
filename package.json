@@ -2,27 +2,24 @@
   "name": "agent-harness-blueprint-ts",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "license": "MIT",
-  "packageManager": "pnpm@12.22.0",
-  "engines": {
-    "node": ">=22.18.0"
-  },
+  "type": "module",
   "scripts": {
+    "build": "tsc -b && pnpm --filter @blueprint/web build",
+    "deadcode": "fallow dead-code",
+    "deps:check": "depcruise --config .dependency-cruiser.cjs packages apps",
     "dev": "concurrently -k -n api,web -c cyan,magenta \"pnpm dev:api\" \"pnpm dev:web\"",
     "dev:api": "pnpm --filter @blueprint/api dev",
     "dev:web": "pnpm --filter @blueprint/web dev",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "prepare": "if [ -z \"$CI\" ] && [ -d .git ]; then lefthook install; fi",
+    "test": "vitest run",
+    "typecheck": "tsc -b --emitDeclarationOnly && tsc -p tsconfig.tools.json --noEmit",
     "verify": "pnpm lint && pnpm typecheck && pnpm deps:check && pnpm deadcode && pnpm test && pnpm wiki:lint",
     "verify:ci": "pnpm lint && pnpm typecheck && pnpm deps:check && pnpm deadcode && pnpm test && pnpm wiki:lint:strict && pnpm build",
-    "lint": "biome check .",
-    "typecheck": "tsc -b --emitDeclarationOnly && tsc -p tsconfig.tools.json --noEmit",
-    "build": "tsc -b && pnpm --filter @blueprint/web build",
-    "deps:check": "depcruise --config .dependency-cruiser.cjs packages apps",
-    "deadcode": "fallow dead-code",
-    "test": "vitest run",
     "wiki:lint": "node scripts/wiki-lint.ts",
-    "wiki:lint:strict": "node scripts/wiki-lint.ts --strict",
-    "prepare": "if [ -z \"$CI\" ] && [ -d .git ]; then lefthook install; fi"
+    "wiki:lint:strict": "node scripts/wiki-lint.ts --strict"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
@@ -37,5 +34,9 @@
     "typescript": "^5.8.3",
     "vitest": "^3.2.4",
     "yaml": "^2.9.1"
+  },
+  "packageManager": "pnpm@12.22.0",
+  "engines": {
+    "node": ">=22.18.0"
   }
 }

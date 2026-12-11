@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+
 import { type Clock, systemClock } from "./adapters/clock.ts";
 import {
   createHealthModule,

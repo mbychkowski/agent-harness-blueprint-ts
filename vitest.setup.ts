@@ -1,4 +1,5 @@
 import { format } from "node:util";
+
 import { afterEach, beforeEach, type MockInstance, vi } from "vitest";
 
 let unexpectedCalls: string[] = [];

@@ -30,6 +30,11 @@
         "noTsIgnore": "error"
       },
       "style": {
+        "useImportsFirst": "error",
+        "useImportType": "error",
+        "useExportType": "error",
+        "useTestHooksOnTop": "error",
+        "useTestHooksInOrder": "error",
         "useFilenamingConvention": {
           "level": "error",
           "options": {
@@ -54,12 +59,36 @@
           }
         }
       }
+    },
+    {
+      "includes": ["packages/*/package.json"],
+      "assist": {
+        "actions": {
+          "source": {
+            "useSortedPackageJson": "off"
+          }
+        }
+      }
     }
   ],
   "assist": {
     "actions": {
       "source": {
-        "organizeImports": "on"
+        "organizeImports": {
+          "level": "on",
+          "options": {
+            "groups": [
+              ":NODE:",
+              ":BLANK_LINE:",
+              [":PACKAGE:", "!@blueprint/**"],
+              ":BLANK_LINE:",
+              "@blueprint/**",
+              ":BLANK_LINE:",
+              [":ALIAS:", ":PATH:"]
+            ]
+          }
+        },
+        "useSortedPackageJson": "on"
       }
     }
   }
