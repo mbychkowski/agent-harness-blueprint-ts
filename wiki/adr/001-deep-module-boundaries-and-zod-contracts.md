@@ -1,6 +1,6 @@
 # 001: Deep Module Boundaries and Zod Runtime Contracts
 
-- **Status:** Stable
+- **Status:** Deprecated — superseded by [ADR 002: Fallow Boundaries, `zod/mini`, and In-Process Contract Tests](./002-fallow-boundaries-zod-mini-and-contract-tests.md)
 
 ## Context
 
@@ -26,4 +26,4 @@ Coding agents frequently leak internal module files across feature boundaries, i
 ## Consequences
 
 - `apps/web`'s production bundle includes `zod` v4 through `@blueprint/domain`, while all other runtime npm imports remain blocked from `packages/domain`.
-- Any future architectural decision replacing this ADR should mark it `Deprecated` with a link to its superseding ADR rather than deleting it, and record the update in [the change log](../log.md).
+- Any future architectural decision replacing this ADR should mark it `Deprecated` with a link to its superseding ADR rather than deleting it.

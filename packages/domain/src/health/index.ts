@@ -1,5 +1,6 @@
 export {
   aggregateHealthReport,
+  HEALTH_ENDPOINT,
   type HealthState,
   type HealthStatus,
   parseHealthStatus,

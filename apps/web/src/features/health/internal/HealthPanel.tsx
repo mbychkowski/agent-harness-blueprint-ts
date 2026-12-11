@@ -9,22 +9,26 @@ interface HealthPanelProps {
   readonly client: HealthApiClient;
 }
 
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
 export function HealthPanel({ client }: HealthPanelProps) {
   const [report, setReport] = useState<HealthStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     client
-      .fetchHealth()
+      .fetchHealth({ signal: controller.signal })
       .then((nextReport) => {
-        if (active) {
+        if (!controller.signal.aborted) {
           setReport(nextReport);
           setError(null);
         }
       })
       .catch((err: unknown) => {
-        if (active) {
+        if (!controller.signal.aborted && !isAbortError(err)) {
           setError(
             err instanceof Error ? err.message : "Failed to load health status",
           );
@@ -32,7 +36,7 @@ export function HealthPanel({ client }: HealthPanelProps) {
       });
 
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [client]);
 

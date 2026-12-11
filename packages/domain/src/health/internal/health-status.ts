@@ -1,22 +1,25 @@
-import { z } from "zod";
+import * as z from "zod/mini";
+
+export const HEALTH_ENDPOINT = "/api/health" as const;
 
 const HealthStateSchema = z.enum(["ok", "degraded", "down"]);
+const CheckedAtSchema = z.iso.datetime();
 
-const ServiceCheckSchema = z
-  .object({
-    name: z.string().min(1),
+const ServiceCheckSchema = z.readonly(
+  z.object({
+    name: z.string().check(z.minLength(1)),
     state: HealthStateSchema,
     detail: z.exactOptional(z.string()),
-  })
-  .readonly();
+  }),
+);
 
-const HealthStatusSchema = z
-  .object({
+const HealthStatusSchema = z.readonly(
+  z.object({
     status: HealthStateSchema,
-    checkedAt: z.iso.datetime(),
-    checks: z.array(ServiceCheckSchema).readonly(),
-  })
-  .readonly();
+    checkedAt: CheckedAtSchema,
+    checks: z.readonly(z.array(ServiceCheckSchema)),
+  }),
+);
 
 export type HealthState = z.infer<typeof HealthStateSchema>;
 export type ServiceCheck = z.infer<typeof ServiceCheckSchema>;
@@ -47,9 +50,14 @@ export function aggregateHealthReport(
   checks: readonly ServiceCheck[],
   checkedAt: string,
 ): HealthStatus {
+  const checkedAtResult = CheckedAtSchema.safeParse(checkedAt);
+  if (!checkedAtResult.success) {
+    throw new Error(`Invalid HealthStatus checkedAt timestamp: ${checkedAt}`);
+  }
+
   return {
     status: aggregateHealthState(checks),
-    checkedAt,
+    checkedAt: checkedAtResult.data,
     checks: [...checks],
   };
 }

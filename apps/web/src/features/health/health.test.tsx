@@ -42,4 +42,23 @@ describe("HealthPanel (public feature seam)", () => {
       "API unavailable",
     );
   });
+
+  it("aborts the in-flight request signal on unmount", () => {
+    let capturedSignal: AbortSignal | undefined;
+    const pendingClient: HealthApiClient = {
+      fetchHealth: (options) => {
+        capturedSignal = options?.signal;
+        return new Promise(() => {
+          // intentionally unresolved until unmount
+        });
+      },
+    };
+
+    const { unmount } = render(<HealthPanel client={pendingClient} />);
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    unmount();
+    expect(capturedSignal?.aborted).toBe(true);
+  });
 });
