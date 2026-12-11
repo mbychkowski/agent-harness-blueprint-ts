@@ -7,10 +7,8 @@ coverage/
 *.tsbuildinfo
 .fallow/
 
-# Ephemeral planning drafts (approved specs promote to wiki/designs/)
+# Local scratch & OS / env
 .egm/
-
-# OS & local env
 .DS_Store
 .env
 .env.local

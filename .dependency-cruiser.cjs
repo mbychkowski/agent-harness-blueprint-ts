@@ -47,7 +47,7 @@ module.exports = {
       from: {},
       to: {
         path: "^packages/domain/src/(?!index\\.ts$)[^/]+\\.ts$",
-        pathNot: "\\.test\\.ts$",
+        pathNot: "(\\.test\\.ts$|/reset\\.d\\.ts$)",
       },
     },
     {

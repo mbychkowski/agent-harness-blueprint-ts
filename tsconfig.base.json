@@ -7,6 +7,7 @@
     "customConditions": ["source"],
     "noEmit": true,
     "strict": true,
+    "exactOptionalPropertyTypes": true,
     "noErrorTruncation": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,

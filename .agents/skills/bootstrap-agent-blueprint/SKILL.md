@@ -29,8 +29,5 @@ description: ONLY run when explicitly invoked via /bootstrap-agent-blueprint. Do
 4. **Replace or clone the `health` slice via `deep-tdd`:**
    Use `packages/domain/src/health`, `apps/api/src/modules/health`, `apps/web/src/features/health`, and `wiki/modules/health.md` as the template for your first real vertical slice, then verify with `pnpm verify:ci`.
 
-5. **Optional Tier-3 planning (`.egm/`):**
-   For large or ambiguous architectural changes, draft an ephemeral spec in gitignored `.egm/` (plain Markdown, or install the optional `google/elephant-goldfish-model` plugin—never run `/egm:egm-bootstrap`), run `/spec-audit` (or `/egm-review` pre-code) for a Cold Goldfish audit, and promote the approved spec to `wiki/designs/<slug>.md` via `wiki-author`.
-
-6. **Optional Day-0 cleanup:**
+5. **Optional Day-0 cleanup:**
    Once your downstream repository is bootstrapped, delete `.agents/skills/bootstrap-agent-blueprint/` so this one-shot onboarding skill no longer occupies any skill-list budget.

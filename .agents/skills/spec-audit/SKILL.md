@@ -1,24 +1,24 @@
 ---
 name: spec-audit
 disable-model-invocation: true
-description: Run a fresh-context Cold Goldfish subagent audit on a Tier-3 draft spec (.egm/<slug>.md) pre-code or on a git diff against wiki/designs/<slug>.md post-code.
+description: Run a fresh-context, read-only subagent audit on a draft design spec pre-code or on a git diff against wiki/designs/<slug>.md post-code.
 ---
 
-# Tier-3 Cold Goldfish Spec & Drift Audit
+# Fresh-Context Spec & Drift Audit
 
-Run a single **fresh-context, strictly read-only** subagent ("Cold Goldfish") with zero prior planning or implementation history to catch blind spots without author confirmation bias.
+Run a single **fresh-context, strictly read-only** subagent with zero prior planning or implementation history to catch blind spots without author confirmation bias.
 
-- Invoke explicitly via `/spec-audit` at Tier-3 pre-code or post-code checkpoints (never programmatically invoke `/egm:*` skills; humans may run `/egm-review` separately if EGM is installed).
+- Invoke explicitly via `/spec-audit` before promoting a draft spec or before merging an implementation branch.
 - The subagent must not edit production code, tests, or `wiki/` files. Return prioritized, actionable findings with exact file/line citations.
 
-## 1. Pre-Code Spec Audit (`.egm/<slug>.md`)
+## 1. Pre-Code Spec Audit
 
-Use before promoting an ephemeral draft to `wiki/designs/<slug>.md`. Spawn a fresh read-only subagent with ONLY this bundle:
+Use before promoting a draft spec to `wiki/designs/<slug>.md`. Spawn a fresh read-only subagent with ONLY this bundle:
 
 - `AGENTS.md`
 - `wiki/index.md` and `wiki/glossary.md`
 - Relevant `wiki/adr/*.md` and `wiki/modules/*.md`
-- Draft spec `.egm/<slug>.md`
+- The draft spec file (wherever the draft lives)
 
 Audit criteria:
 1. **Unambiguous seams & contracts:** Public `index.ts` seams, transport contracts, invariants, and failure modes are explicit and free of hidden cross-module coupling.
@@ -29,7 +29,7 @@ Output: prioritized blocking gaps and concrete spec edits.
 
 ## 2. Post-Code Drift Audit (`wiki/designs/<slug>.md`)
 
-Use after Tier-2 implementation and before final pre-merge `wiki-author` sync. Spawn a fresh read-only subagent with ONLY this bundle:
+Use after implementation and before the final `wiki-author` sync. Spawn a fresh read-only subagent with ONLY this bundle:
 
 - `AGENTS.md`
 - `wiki/index.md` and `wiki/glossary.md`
@@ -40,6 +40,6 @@ Use after Tier-2 implementation and before final pre-merge `wiki-author` sync. S
 Audit criteria:
 1. **Spec drift:** Missing acceptance criteria, behavioral or contract drift from `wiki/designs/<slug>.md`, or silent scope creep.
 2. **Boundary & test anti-patterns:** Impure domain logic, leaked internals, tautological assertions, or implementation-coupled tests beyond what static `depcruise` catches.
-3. **Wiki sync completeness:** Missing single-writer `wiki/` updates (`glossary.md`, `modules/`, `adr/`, `log.md`) and any issues reported by `pnpm wiki:lint:strict`.
+3. **Wiki sync completeness:** Missing `wiki/` updates (`glossary.md`, `modules/`, `adr/`, `log.md`) and any issues reported by `pnpm wiki:lint:strict`.
 
 Output: crisp pass/fail audit with exact `file:line` citations and required follow-ups.

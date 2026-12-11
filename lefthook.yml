@@ -23,3 +23,5 @@ pre-push:
       run: pnpm deadcode
     test:
       run: pnpm test
+    wiki-lint:
+      run: pnpm wiki:lint:strict
