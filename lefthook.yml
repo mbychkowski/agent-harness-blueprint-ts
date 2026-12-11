@@ -1,3 +1,9 @@
+output:
+  - meta
+  - summary
+  - failure
+  - execution_out
+
 pre-commit:
   commands:
     biome-check:
@@ -16,4 +22,4 @@ pre-push:
     test:
       run: pnpm test
     wiki-lint:
-      run: pnpm wiki:lint
+      run: pnpm wiki:lint:strict

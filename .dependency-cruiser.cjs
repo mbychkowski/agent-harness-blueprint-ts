@@ -4,39 +4,50 @@ module.exports = {
     {
       name: "no-external-internal-imports",
       comment:
-        "Files outside a module, feature, or domain slice may only import its public index.ts seam, never internal/*.",
+        "Files outside a slice may only import its public index.ts(x) seam, never sibling files or internal/*.",
       severity: "error",
       from: {
         pathNot:
           "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/",
       },
       to: {
-        path: "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/internal/",
+        path: "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/(?!index\\.tsx?$)|/internal/",
       },
     },
     {
       name: "no-cross-module-internal-imports",
-      comment:
-        "A module, feature, or domain slice cannot import another slice's internal/* implementation.",
+      comment: "A slice cannot import another slice's non-index.ts(x) files.",
       severity: "error",
       from: {
         path: "^((?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+)/",
+        pathNot: "\\.test\\.tsx?$",
       },
       to: {
-        path: "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/internal/",
-        pathNot: "^$1/internal/",
+        path: "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/(?!index\\.tsx?$)",
+        pathNot: "^$1/",
       },
     },
     {
       name: "no-test-internal-imports",
       comment:
-        "Tests must verify public module seams (index.ts) and never import /internal/ directly.",
+        "Tests must verify public slice seams (index.ts) and never import non-index slice files or /internal/.",
       severity: "error",
       from: {
         path: "\\.test\\.tsx?$",
       },
       to: {
-        path: "/internal/",
+        path: "^(?:apps/[^/]+/src/(?:modules|features)|packages/domain/src)/[^/]+/(?!index\\.tsx?$)|/internal/",
+      },
+    },
+    {
+      name: "no-flat-domain-files",
+      comment:
+        "Domain logic must live inside a slice directory (packages/domain/src/<name>/index.ts), not flat files.",
+      severity: "error",
+      from: {},
+      to: {
+        path: "^packages/domain/src/(?!index\\.ts$)[^/]+\\.ts$",
+        pathNot: "\\.test\\.ts$",
       },
     },
     {
@@ -79,6 +90,9 @@ module.exports = {
     combinedDependencies: true,
     doNotFollow: {
       path: "node_modules",
+    },
+    exclude: {
+      path: "(?:^|/)dist/",
     },
     tsPreCompilationDeps: true,
     tsConfig: {

@@ -15,9 +15,9 @@ Design **deep modules** (substantial behavior behind a small `index.ts` interfac
 - **The deletion test:** Imagine deleting the module. If complexity disappears, it was a pass-through; if complexity duplicates across callers, it earns its keep.
 - **Seam placement:** Place the public seam at `index.ts` and keep helpers inside `internal/`. Don't introduce an adapter port unless at least two concrete adapters exist (typically production + test fake).
 - **Testable interfaces by construction:**
-  1. **Inject dependencies, don't instantiate them** (`createHealthModule({ clock, checks })`, not `new Date()` or `fetch()` buried inside).
+  1. **Inject dependencies, don't instantiate them** (`createHealthModule({ clock, probes })`, not `new Date()` or `fetch()` buried inside).
   2. **Prefer pure computation returning results** over mutating inputs or hidden side effects (keep core rules in `packages/domain`).
-  3. **Use narrow, typed SDK-style ports** (`{ fetchHealth(): Promise<HealthReport> }`) rather than generic `fetch(url, opts)` mocks that require conditional logic in tests.
+  3. **Use narrow, typed SDK-style ports** (`{ fetchHealth(): Promise<HealthStatus> }`) rather than generic `fetch(url, opts)` mocks that require conditional logic in tests.
 
 ### Dependency Strategy When Deepening
 
@@ -34,7 +34,7 @@ When a new module seam is genuinely non-obvious, sketch 2–3 distinct candidate
 
 ## 2. Vertical-Slice TDD Loop
 
-1. **Confirm the public seam:** For Tier-3 work, the promoted spec in `wiki/designs/<slug>.md` is the agreed seam contract. For interactive Tier-2 work with an unclear seam, agree on the public `index.ts` interface before writing tests.
+1. **Confirm the public seam:** Check proposed exported names and contracts against `wiki/glossary.md`, challenging conflicting or overloaded domain terms before writing types or tests. For Tier-3 work, the promoted spec in `wiki/designs/<slug>.md` is the agreed seam contract; for interactive Tier-2 work with an unclear seam, agree on the public `index.ts` interface before writing tests.
 2. **Red -> Green -> Refactor in vertical slices:**
    - Write **one** failing test against the public `index.ts` seam describing observable behavior ("returns degraded when any check fails").
    - Write the minimal implementation to make it pass.
@@ -44,7 +44,7 @@ When a new module seam is genuinely non-obvious, sketch 2–3 distinct candidate
 
 ## 3. Good Tests vs. Anti-Patterns
 
-- **Test through `index.ts` only:** Never import `/internal/` in `*.test.ts` or `*.test.tsx` (enforced mechanically by `.dependency-cruiser.cjs`).
+- **Test through `index.ts` only:** Never import non-`index.ts` slice files (including `/internal/`) in `*.test.ts` or `*.test.tsx` (enforced mechanically by `.dependency-cruiser.cjs`).
 - **Fake at system boundaries only:** Use explicit in-memory adapter fakes (e.g. `createFakeClock()`, fake `HealthApiClient`) for time, randomness, network, DB, or filesystem—never mock your own internal collaborators.
 - **Avoid implementation-coupled tests:** Do not assert internal call counts/order, spy on private helpers, or bypass the interface to inspect internal state.
 - **Avoid tautological assertions:** Expected values must come from independent literals, worked examples, or the spec—never by recomputing the production formula in the test.

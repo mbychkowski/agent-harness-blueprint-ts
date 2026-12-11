@@ -1,6 +1,6 @@
 ---
 name: wiki-author
-description: Update and validate the wiki/ knowledge base, refine ubiquitous terminology in wiki/glossary.md, write or deprecate ADRs in wiki/adr/, document modules in wiki/modules/, and promote specs to wiki/designs/. Use when creating, editing, or retiring any file under wiki/.
+description: Update and validate the wiki/ knowledge base, introduce or refine ubiquitous domain concepts in wiki/glossary.md, write or deprecate ADRs in wiki/adr/, document or retire modules in wiki/modules/, and promote specs to wiki/designs/. Use when creating, editing, or retiring any file under wiki/, or when introducing, clarifying, or renaming domain concepts.
 ---
 
 # Wiki Authoring & Domain Modeling
@@ -47,10 +47,12 @@ Keep ADRs concise: `## Context` and `## Decision` (add `## Considered Options` o
 - **Body links:** Always use **file-relative Markdown links** (`./modules/health.md`, `../glossary.md#module-seam`, `../log.md`) so links work on GitHub and in IDEs. Never link outside `wiki/` from inside `wiki/`.
 - **Frontmatter path fields (`superseded_by`):** Use bundle-root `/`-prefixed paths (e.g. `/adr/002-new-decision.md`).
 - **Module docs (`wiki/modules/<name>.md`):** Every top-level module directory under `packages/domain/src/<name>`, `apps/api/src/modules/<name>`, and `apps/web/src/features/<name>` must have a matching `wiki/modules/<name>.md` (`type: module`).
+- **Lifecycle for deleted vs. replaced modules:** When a code module is deleted without replacement, delete `wiki/modules/<name>.md` (removing its link from `wiki/modules/index.md`, logging the removal in `wiki/log.md`, and recording substantive retirement decisions in an ADR). When a module is replaced or split—just like retiring an ADR or design spec—keep the file, set `status: deprecated`, and set `superseded_by:` (e.g. `/modules/<new>.md`, `/adr/<NNN>-<slug>.md`, or `/designs/<new-slug>.md`).
 
 ## 5. Single-Writer Sync Checklist
 
-1. Create or update affected concept files (`modules/`, `glossary.md`, `adr/`, `designs/`) with valid frontmatter and file-relative links.
-2. Update the matching directory `index.md` (and root `wiki/index.md` if top-level navigation changed).
-3. Prepend a concise entry under today's `## YYYY-MM-DD` heading in `wiki/log.md`.
-4. Run `pnpm wiki:lint:strict` and fix every reported error before finishing.
+1. Promote approved Tier-3 specs from `.egm/<slug>.md` to `wiki/designs/<slug>.md` (`type: design-spec`, `status: stable`), and sync any documentation gaps surfaced by `/spec-audit`.
+2. Create or update affected concept files (`modules/`, `glossary.md`, `adr/`, `designs/`) with valid frontmatter and file-relative links.
+3. Update the matching directory `index.md` (and root `wiki/index.md` if top-level navigation changed).
+4. Prepend a concise entry under today's `## YYYY-MM-DD` heading in `wiki/log.md`.
+5. Run `pnpm wiki:lint:strict`, fix every reported error before finishing, and surface any stale-verification warnings (`generated.at > verified.at`) in the PR or closeout summary.

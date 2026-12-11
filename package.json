@@ -9,14 +9,13 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "setup": "pnpm install",
     "dev": "concurrently -k -n api,web -c cyan,magenta \"pnpm dev:api\" \"pnpm dev:web\"",
     "dev:api": "pnpm --filter @blueprint/api dev",
     "dev:web": "pnpm --filter @blueprint/web dev",
     "verify": "pnpm lint && pnpm typecheck && pnpm deps:check && pnpm test && pnpm wiki:lint",
     "verify:ci": "pnpm lint && pnpm typecheck && pnpm deps:check && pnpm test && pnpm wiki:lint:strict && pnpm build",
     "lint": "biome check .",
-    "typecheck": "tsc -b --emitDeclarationOnly",
+    "typecheck": "tsc -b --emitDeclarationOnly && tsc -p tsconfig.tools.json --noEmit",
     "build": "tsc -b && pnpm --filter @blueprint/web build",
     "deps:check": "depcruise --config .dependency-cruiser.cjs packages apps",
     "test": "vitest run",
