@@ -30,7 +30,9 @@ export function HealthPanelView({ client }: HealthPanelProps) {
       .catch((err: unknown) => {
         if (!controller.signal.aborted && !isAbortError(err)) {
           setError(
-            err instanceof Error ? err.message : "Failed to load health status",
+            err instanceof Error && err.message.trim().length > 0
+              ? err.message
+              : "Failed to load health status",
           );
         }
       });
@@ -51,7 +53,7 @@ export function HealthPanelView({ client }: HealthPanelProps) {
 
   if (!report) {
     return (
-      <section aria-label="Service Health">
+      <section aria-label="Service Health" aria-busy="true">
         <h2>Service Health</h2>
         <p>Checking service health...</p>
       </section>

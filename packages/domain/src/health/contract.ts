@@ -1,6 +1,14 @@
 export const HEALTH_ENDPOINT = "/api/health" as const;
 
-export type HealthState = "ok" | "degraded" | "down";
+export const HEALTH_STATES = ["ok", "degraded", "down"] as const;
+
+export type HealthState = (typeof HEALTH_STATES)[number];
+
+export const HEALTH_HTTP_STATUS = {
+  ok: 200,
+  degraded: 200,
+  down: 503,
+} as const satisfies Record<HealthState, number>;
 
 export interface ServiceCheck {
   readonly name: string;

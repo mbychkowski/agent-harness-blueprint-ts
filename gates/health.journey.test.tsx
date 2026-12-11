@@ -1,12 +1,53 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { createFakeClock } from "../apps/api/src/adapters/clock.fake.ts";
 import { createApp } from "../apps/api/src/app.ts";
 import { createHttpHealthApiClient } from "../apps/web/src/api/client.ts";
 import { HealthPanel } from "../apps/web/src/features/health/index.ts";
+import {
+  HEALTH_HTTP_STATUS,
+  type HealthStatus,
+  parseHealthStatus,
+} from "../packages/domain/src/index.ts";
 
-function createInProcessFetch(app: ReturnType<typeof createApp>): typeof fetch {
+interface CapturedResponse {
+  status: number;
+  payload?: HealthStatus;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function expectVisibleText(region: HTMLElement, text: string): void {
+  const matches = within(region).getAllByText(new RegExp(escapeRegExp(text)));
+  expect(matches.length).toBeGreaterThanOrEqual(1);
+  for (const match of matches) {
+    expect(match).toBeVisible();
+  }
+}
+
+function getServiceHealthRegion(): HTMLElement {
+  return screen.getByRole("region", { name: "Service Health" });
+}
+
+function isLoadingIndicatorActive(region: HTMLElement): boolean {
+  return (
+    region.getAttribute("aria-busy") === "true" ||
+    region.querySelector('[aria-busy="true"]') !== null ||
+    within(region).queryByRole("progressbar") !== null
+  );
+}
+
+function normalizeVisibleText(element: HTMLElement): string {
+  return (element.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+function createInProcessFetch(
+  app: ReturnType<typeof createApp>,
+  onResponse?: (captured: CapturedResponse) => void,
+): typeof fetch {
   return (input, init) => {
     const signal = init?.signal;
     const url = input instanceof Request ? input.url : String(input);
@@ -16,7 +57,22 @@ function createInProcessFetch(app: ReturnType<typeof createApp>): typeof fetch {
     }
 
     const request = new Request(url);
-    const responsePromise = Promise.resolve(app.fetch(request));
+    const responsePromise = Promise.resolve(app.fetch(request)).then(
+      async (response) => {
+        if (onResponse) {
+          const captured: CapturedResponse = { status: response.status };
+          const contentType = response.headers.get("content-type") ?? "";
+          if (
+            contentType.includes("application/json") &&
+            (response.ok || response.status === HEALTH_HTTP_STATUS.down)
+          ) {
+            captured.payload = parseHealthStatus(await response.clone().json());
+          }
+          onResponse(captured);
+        }
+        return response;
+      },
+    );
 
     if (!signal) {
       return responsePromise;
@@ -38,49 +94,92 @@ function createInProcessFetch(app: ReturnType<typeof createApp>): typeof fetch {
 }
 
 describe("Service Health Check journey (Web -> API -> Domain)", () => {
-  it("renders Healthy report when all backend probes return ok (200)", async () => {
+  it("renders a healthy 200 report with default checks, cleared loading state, and no alert", async () => {
     const clock = createFakeClock("2026-12-11T09:00:00.000Z");
     const app = createApp({ clock });
+    let captured: CapturedResponse | undefined;
     const client = createHttpHealthApiClient(
       "http://in-process.test",
-      createInProcessFetch(app),
+      createInProcessFetch(app, (result) => {
+        captured = result;
+      }),
     );
 
-    const { container } = render(<HealthPanel client={client} />);
+    render(<HealthPanel client={client} />);
 
-    expect(await screen.findByText(/2026-12-11T09:00:00\.000Z/)).toBeVisible();
-    expect(screen.getByText("api")).toBeVisible();
-    expect(screen.getByText(/ready/)).toBeVisible();
+    const region = getServiceHealthRegion();
     expect(
-      container.querySelectorAll('[data-health-state="ok"]').length,
-    ).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await within(region).findByText(/2026-12-11T09:00:00\.000Z/),
+    ).toBeVisible();
+    expect(captured?.status).toBe(HEALTH_HTTP_STATUS.ok);
+    expect(captured?.payload?.status).toBe("ok");
+    expect(captured?.payload?.checks.length).toBeGreaterThanOrEqual(1);
+
+    for (const check of captured?.payload?.checks ?? []) {
+      expectVisibleText(region, check.name);
+      if (check.detail) {
+        expectVisibleText(region, check.detail);
+      }
+    }
+
+    expect(isLoadingIndicatorActive(region)).toBe(false);
+    expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("renders Degraded report with per-check details on partial degradation (200)", async () => {
+  it("renders a visibly distinct degraded 200 report with per-check details on partial degradation", async () => {
     const clock = createFakeClock("2026-12-11T09:05:00.000Z");
-    const app = createApp({
+
+    // Baseline all-healthy render for differential state verification
+    const healthyApp = createApp({
+      clock,
+      probes: [
+        () => ({ name: "api", state: "ok" }),
+        () => ({ name: "cache", state: "ok", detail: "warming" }),
+      ],
+    });
+    const healthyClient = createHttpHealthApiClient(
+      "http://in-process.test",
+      createInProcessFetch(healthyApp),
+    );
+    const baseline = render(<HealthPanel client={healthyClient} />);
+    const baselineRegion = getServiceHealthRegion();
+    expect(
+      await within(baselineRegion).findByText(/2026-12-11T09:05:00\.000Z/),
+    ).toBeVisible();
+    const healthyText = normalizeVisibleText(baselineRegion);
+    baseline.unmount();
+
+    const degradedApp = createApp({
       clock,
       probes: [
         () => ({ name: "api", state: "ok" }),
         () => ({ name: "cache", state: "degraded", detail: "warming" }),
       ],
     });
-    const client = createHttpHealthApiClient(
+    let captured: CapturedResponse | undefined;
+    const degradedClient = createHttpHealthApiClient(
       "http://in-process.test",
-      createInProcessFetch(app),
+      createInProcessFetch(degradedApp, (result) => {
+        captured = result;
+      }),
     );
 
-    render(<HealthPanel client={client} />);
+    render(<HealthPanel client={degradedClient} />);
 
-    expect(await screen.findByText(/2026-12-11T09:05:00\.000Z/)).toBeVisible();
-    expect(screen.getByText("cache")).toBeVisible();
-    expect(screen.getByText(/warming/)).toBeVisible();
-    expect(screen.getAllByText("Degraded").length).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const region = getServiceHealthRegion();
+    expect(
+      await within(region).findByText(/2026-12-11T09:05:00\.000Z/),
+    ).toBeVisible();
+    expect(captured?.status).toBe(HEALTH_HTTP_STATUS.degraded);
+    expectVisibleText(region, "api");
+    expectVisibleText(region, "cache");
+    expectVisibleText(region, "warming");
+    expect(normalizeVisibleText(region)).not.toBe(healthyText);
+    expect(isLoadingIndicatorActive(region)).toBe(false);
+    expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("renders Down report with redacted probe failure and timeout details (503, not error alert)", async () => {
+  it("renders a 503 down report with redacted failure/timeout details and healthy sibling (never as an error alert)", async () => {
     const clock = createFakeClock("2026-12-11T09:10:00.000Z");
     const app = createApp({
       clock,
@@ -93,28 +192,45 @@ describe("Service Health Check journey (Web -> API -> Domain)", () => {
           new Promise(() => {
             // intentionally hung until timeout
           }),
+        () => ({ name: "cache", state: "ok", detail: "connected" }),
       ],
     });
+    let captured: CapturedResponse | undefined;
     const client = createHttpHealthApiClient(
       "http://in-process.test",
-      createInProcessFetch(app),
+      createInProcessFetch(app, (result) => {
+        captured = result;
+      }),
     );
 
-    const { container } = render(<HealthPanel client={client} />);
+    render(<HealthPanel client={client} />);
 
-    expect(await screen.findByText(/2026-12-11T09:10:00\.000Z/)).toBeVisible();
-    const downBadges = container.querySelectorAll('[data-health-state="down"]');
-    expect(downBadges.length).toBeGreaterThanOrEqual(3);
-    for (const badge of downBadges) {
-      expect(badge).toHaveTextContent("Down");
+    const region = getServiceHealthRegion();
+    expect(
+      await within(region).findByText(/2026-12-11T09:10:00\.000Z/),
+    ).toBeVisible();
+    expect(captured?.status).toBe(HEALTH_HTTP_STATUS.down);
+    expect(captured?.payload?.status).toBe("down");
+    expect(captured?.payload?.checks).toHaveLength(3);
+    expect(JSON.stringify(captured?.payload)).not.toContain(
+      "secret-db-password",
+    );
+
+    for (const check of captured?.payload?.checks ?? []) {
+      expectVisibleText(region, check.name);
+      expect(typeof check.detail).toBe("string");
+      expect(check.detail?.trim().length).toBeGreaterThan(0);
+      if (check.detail) {
+        expectVisibleText(region, check.detail);
+      }
     }
-    expect(screen.getByText(/probe failed/)).toBeVisible();
-    expect(screen.getByText(/probe timed out/)).toBeVisible();
+
     expect(screen.queryByText(/secret-db-password/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(isLoadingIndicatorActive(region)).toBe(false);
+    expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("renders an alert with status context on unhandled 500 API errors", async () => {
+  it("renders an alert with status context inside Service Health on unhandled 500 API errors without leaking backend internals", async () => {
     const app = createApp({
       clock: {
         now() {
@@ -129,7 +245,12 @@ describe("Service Health Check journey (Web -> API -> Domain)", () => {
 
     render(<HealthPanel client={client} />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/500/);
+    const region = getServiceHealthRegion();
+    const alert = await within(region).findByRole("alert");
+    expect(alert).toBeVisible();
+    expect(alert).toHaveTextContent(/500/);
+    expect(alert.textContent ?? "").not.toContain("unexpected clock failure");
+    expect(isLoadingIndicatorActive(region)).toBe(false);
   });
 
   it("aborts cleanly on mid-flight unmount without console or state-update warnings", async () => {
@@ -151,7 +272,9 @@ describe("Service Health Check journey (Web -> API -> Domain)", () => {
     );
 
     const { unmount } = render(<HealthPanel client={client} />);
-    expect(screen.getByText("Checking service health...")).toBeVisible();
+    const region = getServiceHealthRegion();
+    expect(region).toBeVisible();
+    expect(isLoadingIndicatorActive(region)).toBe(true);
 
     unmount();
     finishProbe?.();

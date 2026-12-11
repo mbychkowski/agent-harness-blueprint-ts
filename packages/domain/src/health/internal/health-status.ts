@@ -1,6 +1,8 @@
 import * as z from "zod/mini";
 
-const HealthStateSchema = z.enum(["ok", "degraded", "down"]);
+import { HEALTH_STATES } from "../contract.ts";
+
+const HealthStateSchema = z.enum(HEALTH_STATES);
 const CheckedAtSchema = z.iso.datetime();
 
 const ServiceCheckSchema = z.readonly(

@@ -4,9 +4,9 @@ title: Ubiquitous Glossary
 description: Canonical vocabulary for domain concepts, Layer 2 contracts, Layer 1 living specifications, and Layer 3 deterministic gates in this workspace.
 tags: [glossary, ubiquitous-language, architecture]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T22:40:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T23:18:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T22:40:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T23:18:00Z" }
 x-blueprint-contracts:
   - packages/domain/src/index.ts
   - apps/api/src/adapters/clock.ts
@@ -24,7 +24,7 @@ A kind of **Contract**: the narrow public entrypoint (`index.ts`) and pure-types
 
 ## Deterministic Gate
 
-Zero-LLM Layer 3 verification mechanism — covering static checks (Biome, `tsc`, `fallow`, `wiki-lint`), **Adapter Fakes**, and isolated seam-only behavioral test suites under `gates/` executed by `pnpm verify` / `pnpm verify:ci`. _Avoid_: oracle, verification check, feature gate.
+Zero-LLM Layer 3 binary legality mechanism — covering static checks (Biome, `tsc`, `fallow`, `wiki-lint`), **Adapter Fakes**, and isolated seam-only behavioral test suites under `gates/` executed by `pnpm verify` / `pnpm verify:ci` (reserving continuous quality/SLO scoring for future Stage 4 evaluations). _Avoid_: oracle, verification check, feature gate.
 
 ## Adapter Fake
 
@@ -36,7 +36,7 @@ Layer 1 of the blueprint: the self-contained OKF v0.3 knowledge bundle under `wi
 
 ## Module Spec
 
-Current-state Layer 1 concept in `wiki/modules/<name>.md` specifying observable **Contracts**, invariants, failure modes, and SLOs across a full vertical slice (domain slice, API module, and web feature).
+Current-state Layer 1 concept in `wiki/modules/<name>.md` separating gate-enforced **Hard Invariants** (public **Contracts**, security, concurrency, lifecycle, and accessibility legality) from non-gated **Evolvable Behavior & Design Freedom** (copy, layout, styling, and private optimization headroom) alongside target SLOs across a full vertical slice.
 
 ## User Journey
 

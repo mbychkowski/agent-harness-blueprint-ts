@@ -1,28 +1,85 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { HealthApiClient } from "../apps/web/src/api/client.ts";
 import { HealthPanel } from "../apps/web/src/features/health/index.ts";
-import type { HealthStatus } from "../packages/domain/src/index.ts";
+import {
+  HEALTH_STATES,
+  type HealthStatus,
+} from "../packages/domain/src/index.ts";
+
+const STACK_FRAME_PATTERN = /\bat\s+\S+\s*\(/;
+
+function getServiceHealthRegion(): HTMLElement {
+  return screen.getByRole("region", { name: "Service Health" });
+}
+
+function isLoadingIndicatorActive(region: HTMLElement): boolean {
+  return (
+    region.getAttribute("aria-busy") === "true" ||
+    region.querySelector('[aria-busy="true"]') !== null ||
+    within(region).queryByRole("progressbar") !== null
+  );
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function expectVisibleText(region: HTMLElement, text: string): void {
+  const matches = within(region).getAllByText(new RegExp(escapeRegExp(text)));
+  expect(matches.length).toBeGreaterThanOrEqual(1);
+  expect(matches.some((el) => el.isConnected)).toBe(true);
+  for (const match of matches) {
+    expect(match).toBeVisible();
+  }
+}
+
+function normalizeVisibleText(element: HTMLElement): string {
+  return (element.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+function expectSubstringsInOrder(
+  text: string,
+  orderedSubstrings: readonly string[],
+): void {
+  let cursor = -1;
+  for (const substring of orderedSubstrings) {
+    const nextIndex = text.indexOf(substring, cursor + 1);
+    expect(nextIndex).toBeGreaterThan(cursor);
+    cursor = nextIndex;
+  }
+}
 
 describe("HealthPanel web feature gate (public seam)", () => {
-  it("renders a Service Health region landmark and loading text while fetching", () => {
-    const pendingClient: HealthApiClient = {
+  it("renders a Service Health region landmark with WAI-ARIA loading state that clears on settle", async () => {
+    let resolveHealth: ((status: HealthStatus) => void) | undefined;
+    const deferredClient: HealthApiClient = {
       fetchHealth: () =>
-        new Promise(() => {
-          // intentionally unresolved to observe loading state
+        new Promise<HealthStatus>((resolve) => {
+          resolveHealth = resolve;
         }),
     };
 
-    render(<HealthPanel client={pendingClient} />);
+    render(<HealthPanel client={deferredClient} />);
+
+    const region = getServiceHealthRegion();
+    expect(region).toBeVisible();
+    expect(isLoadingIndicatorActive(region)).toBe(true);
+
+    resolveHealth?.({
+      status: "ok",
+      checkedAt: "2026-12-09T12:00:00.000Z",
+      checks: [{ name: "api", state: "ok" }],
+    });
 
     expect(
-      screen.getByRole("region", { name: "Service Health" }),
+      await within(region).findByText(/2026-12-09T12:00:00\.000Z/),
     ).toBeVisible();
-    expect(screen.getByText("Checking service health...")).toBeVisible();
+    expect(isLoadingIndicatorActive(getServiceHealthRegion())).toBe(false);
   });
 
-  it("renders Healthy, Degraded, and Down badges with data-health-state, timestamp, and check details", async () => {
+  it("renders verbatim timestamp, all check names and optional details in configured order, and no alert on valid down reports", async () => {
     const fakeClient: HealthApiClient = {
       fetchHealth: async () => ({
         status: "down",
@@ -35,53 +92,131 @@ describe("HealthPanel web feature gate (public seam)", () => {
       }),
     };
 
-    const { container } = render(<HealthPanel client={fakeClient} />);
+    render(<HealthPanel client={fakeClient} />);
 
-    expect(await screen.findByText(/2026-12-09T12:00:00\.000Z/)).toBeVisible();
-    expect(screen.getByText("api")).toBeVisible();
-    expect(screen.getByText("cache")).toBeVisible();
-    expect(screen.getByText("database")).toBeVisible();
-    expect(screen.getByText(/ready/)).toBeVisible();
-    expect(screen.getByText(/warming/)).toBeVisible();
-    expect(screen.getByText(/unreachable/)).toBeVisible();
+    const region = getServiceHealthRegion();
+    expect(
+      await within(region).findByText(/2026-12-09T12:00:00\.000Z/),
+    ).toBeVisible();
+    expect(isLoadingIndicatorActive(region)).toBe(false);
+    expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
 
-    const okBadge = container.querySelector('[data-health-state="ok"]');
-    const degradedBadge = container.querySelector(
-      '[data-health-state="degraded"]',
-    );
-    const downBadges = container.querySelectorAll('[data-health-state="down"]');
-
-    expect(okBadge).toHaveTextContent("Healthy");
-    expect(degradedBadge).toHaveTextContent("Degraded");
-    expect(downBadges.length).toBeGreaterThanOrEqual(2);
-    for (const badge of downBadges) {
-      expect(badge).toHaveTextContent("Down");
+    for (const token of [
+      "api",
+      "ready",
+      "cache",
+      "warming",
+      "database",
+      "unreachable",
+    ]) {
+      expectVisibleText(region, token);
     }
+
+    expectSubstringsInOrder(normalizeVisibleText(region), [
+      "api",
+      "cache",
+      "database",
+    ]);
   });
 
-  it("renders Error.message in role='alert' and falls back on non-Error rejections", async () => {
+  it("renders distinct visible text indicators for overall status and per-check states across ok, degraded, and down", async () => {
+    const checkedAt = "2026-12-09T12:00:00.000Z";
+
+    // Isolate overall status (empty checks list) across all three HealthStates
+    const overallTexts: string[] = [];
+    for (const status of HEALTH_STATES) {
+      const client: HealthApiClient = {
+        fetchHealth: async () => ({
+          status,
+          checkedAt,
+          checks: [],
+        }),
+      };
+
+      const { unmount } = render(<HealthPanel client={client} />);
+      const region = getServiceHealthRegion();
+      expect(
+        await within(region).findByText(/2026-12-09T12:00:00\.000Z/),
+      ).toBeVisible();
+      expect(isLoadingIndicatorActive(region)).toBe(false);
+      expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
+      overallTexts.push(normalizeVisibleText(region));
+      unmount();
+    }
+    expect(new Set(overallTexts).size).toBe(HEALTH_STATES.length);
+
+    // Isolate per-check state under a fixed overall "down" status
+    const perCheckTexts: string[] = [];
+    for (const state of HEALTH_STATES) {
+      const client: HealthApiClient = {
+        fetchHealth: async () => ({
+          status: "down",
+          checkedAt,
+          checks: [
+            { name: "api", state },
+            { name: "database", state: "down" },
+          ],
+        }),
+      };
+
+      const { unmount } = render(<HealthPanel client={client} />);
+      const region = getServiceHealthRegion();
+      expect(
+        await within(region).findByText(/2026-12-09T12:00:00\.000Z/),
+      ).toBeVisible();
+      expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
+      perCheckTexts.push(normalizeVisibleText(region));
+      unmount();
+    }
+    expect(new Set(perCheckTexts).size).toBe(HEALTH_STATES.length);
+  });
+
+  it("renders Error.message in role='alert' inside Service Health and safe non-empty fallback on non-Error or empty-message rejections", async () => {
     const errorClient: HealthApiClient = {
       fetchHealth: async () => {
         throw new Error("API unavailable");
       },
     };
 
-    const { unmount } = render(<HealthPanel client={errorClient} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "API unavailable",
-    );
-    unmount();
+    const first = render(<HealthPanel client={errorClient} />);
+    const firstRegion = getServiceHealthRegion();
+    const firstAlert = await within(firstRegion).findByRole("alert");
+    expect(firstAlert).toBeVisible();
+    expect(firstAlert).toHaveTextContent("API unavailable");
+    expect(firstAlert.textContent ?? "").not.toMatch(STACK_FRAME_PATTERN);
+    expect(isLoadingIndicatorActive(firstRegion)).toBe(false);
+    first.unmount();
 
     const nonErrorClient: HealthApiClient = {
       fetchHealth: async () => {
-        throw "plain string failure";
+        throw "secret-raw-failure";
       },
     };
 
-    render(<HealthPanel client={nonErrorClient} />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Failed to load health status",
-    );
+    const second = render(<HealthPanel client={nonErrorClient} />);
+    const secondRegion = getServiceHealthRegion();
+    const secondAlert = await within(secondRegion).findByRole("alert");
+    expect(secondAlert).toBeVisible();
+    const secondText = (secondAlert.textContent ?? "").trim();
+    expect(secondText.length).toBeGreaterThan(0);
+    expect(secondText).not.toContain("secret-raw-failure");
+    expect(secondText).not.toContain("[object Object]");
+    expect(isLoadingIndicatorActive(secondRegion)).toBe(false);
+    second.unmount();
+
+    const emptyErrorClient: HealthApiClient = {
+      fetchHealth: async () => {
+        throw new Error("   ");
+      },
+    };
+
+    const third = render(<HealthPanel client={emptyErrorClient} />);
+    const thirdRegion = getServiceHealthRegion();
+    const thirdAlert = await within(thirdRegion).findByRole("alert");
+    expect(thirdAlert).toBeVisible();
+    expect((thirdAlert.textContent ?? "").trim().length).toBeGreaterThan(0);
+    expect(isLoadingIndicatorActive(thirdRegion)).toBe(false);
+    third.unmount();
   });
 
   it("aborts in-flight requests on unmount and ignores AbortError and late settlements silently", async () => {

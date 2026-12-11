@@ -1,5 +1,6 @@
 import {
   HEALTH_ENDPOINT,
+  HEALTH_HTTP_STATUS,
   type HealthStatus,
   parseHealthStatus,
 } from "@blueprint/domain";
@@ -33,7 +34,7 @@ export function createHttpHealthApiClient(
         }
         return parseHealthStatus(await response.json());
       }
-      if (response.status === 503 && isJson) {
+      if (response.status === HEALTH_HTTP_STATUS.down && isJson) {
         return parseHealthStatus(await response.json());
       }
       throw new Error(`Health request failed with status ${response.status}`);

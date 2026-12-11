@@ -5,10 +5,7 @@ import {
 } from "@blueprint/domain";
 
 import type { Clock } from "../../../adapters/clock.ts";
-
-type HealthProbe = () => ServiceCheck | Promise<ServiceCheck>;
-
-const DEFAULT_PROBE_TIMEOUT_MS = 5_000;
+import { DEFAULT_PROBE_TIMEOUT_MS, type HealthProbe } from "../contract.ts";
 
 const defaultProbe: HealthProbe = () => ({
   name: "api",
@@ -46,7 +43,7 @@ async function runProbeWithTimeout(
 export async function evaluateHealth(
   clock: Clock,
   probes: readonly HealthProbe[],
-  probeTimeoutMs = DEFAULT_PROBE_TIMEOUT_MS,
+  probeTimeoutMs: number = DEFAULT_PROBE_TIMEOUT_MS,
 ): Promise<HealthStatus> {
   const activeProbes = probes.length > 0 ? probes : [defaultProbe];
   const results = await Promise.all(

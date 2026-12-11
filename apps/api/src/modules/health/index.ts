@@ -5,7 +5,10 @@ import type {
 } from "./contract.ts";
 import createHealthModuleImpl from "./internal/index.ts";
 
-export type { HealthProbe } from "./contract.ts";
+export {
+  DEFAULT_PROBE_TIMEOUT_MS,
+  type HealthProbe,
+} from "./contract.ts";
 
 const factory: CreateHealthModule = createHealthModuleImpl;
 
