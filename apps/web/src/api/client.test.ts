@@ -1,13 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+import { HEALTH_ENDPOINT } from "@blueprint/domain";
 
 import { createHttpHealthApiClient } from "./client.ts";
 
 describe("createHttpHealthApiClient", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it("decodes a valid 200 JSON payload into HealthStatus", async () => {
+  it("decodes a valid 200 JSON payload into HealthStatus and forwards AbortSignal", async () => {
     const payload = {
       status: "ok",
       checkedAt: "2026-12-10T12:00:00.000Z",
@@ -19,12 +17,15 @@ describe("createHttpHealthApiClient", () => {
         headers: { "content-type": "application/json" },
       }),
     );
-    vi.stubGlobal("fetch", fetchMock);
 
-    const client = createHttpHealthApiClient("https://example.test");
-    const result = await client.fetchHealth();
+    const controller = new AbortController();
+    const client = createHttpHealthApiClient("https://example.test", fetchMock);
+    const result = await client.fetchHealth({ signal: controller.signal });
 
-    expect(fetchMock).toHaveBeenCalledWith("https://example.test/api/health");
+    expect(fetchMock).toHaveBeenCalledWith(
+      `https://example.test${HEALTH_ENDPOINT}`,
+      { signal: controller.signal },
+    );
     expect(result).toEqual(payload);
   });
 
@@ -40,10 +41,23 @@ describe("createHttpHealthApiClient", () => {
         headers: { "content-type": "application/json" },
       }),
     );
-    vi.stubGlobal("fetch", fetchMock);
 
-    const client = createHttpHealthApiClient();
+    const client = createHttpHealthApiClient("", fetchMock);
     await expect(client.fetchHealth()).resolves.toEqual(payload);
+  });
+
+  it("rejects non-JSON 200 responses (e.g., SPA HTML fallback) with a clean error", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response("<!doctype html><html></html>", {
+        status: 200,
+        headers: { "content-type": "text/html" },
+      }),
+    );
+
+    const client = createHttpHealthApiClient("", fetchMock);
+    await expect(client.fetchHealth()).rejects.toThrow(
+      "Health request returned non-JSON response (200)",
+    );
   });
 
   it("rejects with HTTP status message on non-JSON 503 and other non-2xx responses", async () => {
@@ -58,9 +72,8 @@ describe("createHttpHealthApiClient", () => {
           headers: { "content-type": "application/json" },
         }),
       );
-    vi.stubGlobal("fetch", fetchMock);
 
-    const client = createHttpHealthApiClient();
+    const client = createHttpHealthApiClient("", fetchMock);
     await expect(client.fetchHealth()).rejects.toThrow(
       "Health request failed with status 503",
     );
@@ -76,9 +89,8 @@ describe("createHttpHealthApiClient", () => {
         headers: { "content-type": "application/json" },
       }),
     );
-    vi.stubGlobal("fetch", fetchMock);
 
-    const client = createHttpHealthApiClient();
+    const client = createHttpHealthApiClient("", fetchMock);
     await expect(client.fetchHealth()).rejects.toThrow(
       /^Invalid HealthStatus payload: /,
     );

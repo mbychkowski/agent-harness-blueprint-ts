@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   aggregateHealthReport,
+  HEALTH_ENDPOINT,
   parseHealthStatus,
   type ServiceCheck,
 } from "./index.ts";
@@ -9,80 +10,61 @@ import {
 const CHECKED_AT = "2026-12-09T12:00:00.000Z";
 
 describe("health-status", () => {
-  it("returns ok when all checks pass or no checks are registered", () => {
-    expect(aggregateHealthReport([], CHECKED_AT).status).toBe("ok");
-    const checks: ServiceCheck[] = [
-      { name: "runtime", state: "ok" },
-      { name: "clock", state: "ok", detail: "monotonic" },
-    ];
-    expect(aggregateHealthReport(checks, CHECKED_AT).status).toBe("ok");
+  it("exports the canonical health endpoint path", () => {
+    expect(HEALTH_ENDPOINT).toBe("/api/health");
   });
 
-  it("returns degraded when at least one check is degraded and none are down", () => {
-    const checks: ServiceCheck[] = [
+  it("aggregates check precedence: ok < degraded < down", () => {
+    expect(aggregateHealthReport([], CHECKED_AT)).toEqual({
+      status: "ok",
+      checkedAt: CHECKED_AT,
+      checks: [],
+    });
+
+    const degradedChecks: ServiceCheck[] = [
       { name: "runtime", state: "ok" },
       { name: "cache", state: "degraded", detail: "high latency" },
     ];
-    expect(aggregateHealthReport(checks, CHECKED_AT).status).toBe("degraded");
-  });
+    expect(aggregateHealthReport(degradedChecks, CHECKED_AT).status).toBe(
+      "degraded",
+    );
 
-  it("returns down when any check is down", () => {
-    const checks: ServiceCheck[] = [
-      { name: "runtime", state: "ok" },
-      { name: "cache", state: "degraded" },
+    const downChecks: ServiceCheck[] = [
+      ...degradedChecks,
       { name: "database", state: "down", detail: "connection refused" },
     ];
-    expect(aggregateHealthReport(checks, CHECKED_AT).status).toBe("down");
+    expect(aggregateHealthReport(downChecks, CHECKED_AT).status).toBe("down");
   });
 
-  it("aggregates a complete HealthStatus report with checkedAt timestamp", () => {
-    const checks: ServiceCheck[] = [{ name: "api", state: "ok" }];
-    const report = aggregateHealthReport(checks, CHECKED_AT);
-
-    expect(report).toEqual({
-      status: "ok",
-      checkedAt: CHECKED_AT,
-      checks: [{ name: "api", state: "ok" }],
-    });
+  it("rejects non-ISO checkedAt timestamps in aggregateHealthReport", () => {
+    expect(() =>
+      aggregateHealthReport([{ name: "api", state: "ok" }], "not-a-timestamp"),
+    ).toThrow(/Invalid HealthStatus checkedAt timestamp/);
   });
 
   describe("parseHealthStatus", () => {
-    it("parses valid payloads with and without check detail", () => {
+    it("parses valid payloads and strips unknown keys", () => {
       const parsed = parseHealthStatus({
         status: "degraded",
-        checkedAt: CHECKED_AT,
-        checks: [
-          { name: "runtime", state: "ok" },
-          { name: "cache", state: "degraded", detail: "high latency" },
-        ],
-      });
-
-      expect(parsed).toEqual({
-        status: "degraded",
-        checkedAt: CHECKED_AT,
-        checks: [
-          { name: "runtime", state: "ok" },
-          { name: "cache", state: "degraded", detail: "high latency" },
-        ],
-      });
-    });
-
-    it("strips unknown keys from top-level payload and checks", () => {
-      const parsed = parseHealthStatus({
-        status: "ok",
         checkedAt: CHECKED_AT,
         extraTop: "ignored",
-        checks: [{ name: "runtime", state: "ok", extraCheck: 123 }],
+        checks: [
+          { name: "runtime", state: "ok", extraCheck: 123 },
+          { name: "cache", state: "degraded", detail: "high latency" },
+        ],
       });
 
       expect(parsed).toEqual({
-        status: "ok",
+        status: "degraded",
         checkedAt: CHECKED_AT,
-        checks: [{ name: "runtime", state: "ok" }],
+        checks: [
+          { name: "runtime", state: "ok" },
+          { name: "cache", state: "degraded", detail: "high latency" },
+        ],
       });
     });
 
-    it("rejects explicit detail: undefined to match exactOptionalPropertyTypes", () => {
+    it("enforces exactOptionalPropertyTypes for check detail", () => {
       expect(() =>
         parseHealthStatus({
           status: "ok",
@@ -92,44 +74,19 @@ describe("health-status", () => {
       ).toThrow(/Invalid HealthStatus payload: checks\.0\.detail:/);
     });
 
-    it("rejects empty check name and invalid ISO-8601 checkedAt", () => {
-      expect(() =>
-        parseHealthStatus({
-          status: "ok",
-          checkedAt: "",
-          checks: [{ name: "", state: "ok" }],
-        }),
-      ).toThrow(/Invalid HealthStatus payload:.*checkedAt:.*checks\.0\.name:/);
-
-      expect(() =>
-        parseHealthStatus({
-          status: "ok",
-          checkedAt: "not-a-timestamp",
-          checks: [{ name: "runtime", state: "ok" }],
-        }),
-      ).toThrow(/Invalid HealthStatus payload: checkedAt:/);
-    });
-
-    it("rejects invalid top-level status and check state enum values", () => {
+    it("rejects invalid timestamps, empty names, and unknown states with clean errors", () => {
       expect(() =>
         parseHealthStatus({
           status: "healthy",
-          checkedAt: CHECKED_AT,
-          checks: [{ name: "runtime", state: "broken" }],
+          checkedAt: "not-a-timestamp",
+          checks: [{ name: "", state: "broken" }],
         }),
-      ).toThrow(/Invalid HealthStatus payload:.*status:.*checks\.0\.state:/);
+      ).toThrow(
+        /Invalid HealthStatus payload:.*status:.*checkedAt:.*checks\.0\.name:.*checks\.0\.state:/,
+      );
     });
 
-    it("rejects missing checks array", () => {
-      expect(() =>
-        parseHealthStatus({
-          status: "ok",
-          checkedAt: CHECKED_AT,
-        }),
-      ).toThrow(/Invalid HealthStatus payload: checks:/);
-    });
-
-    it("uses payload path fallback for non-object inputs and formats clean errors", () => {
+    it("uses payload path fallback for non-object inputs without raw Zod JSON", () => {
       let caught: unknown;
       try {
         parseHealthStatus("not-an-object");

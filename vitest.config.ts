@@ -48,6 +48,23 @@ export default defineConfig({
         },
       },
       {
+        resolve: {
+          conditions: ["source", "module", "node", "development|production"],
+        },
+        ssr: {
+          resolve: {
+            conditions: ["source", "module", "node", "development|production"],
+          },
+        },
+        test: {
+          name: "contracts",
+          root: ".",
+          include: ["contracts/**/*.test.ts"],
+          environment: "node",
+          setupFiles: [consoleSetupFile],
+        },
+      },
+      {
         test: {
           name: "tools",
           root: ".",

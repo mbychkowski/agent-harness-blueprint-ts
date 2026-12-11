@@ -1,12 +1,13 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "entry": ["apps/api/src/server.ts"],
+  "minimumVersion": "3.56.0",
   "supportEntry": [
     ".agents/skills/wiki-author/scripts/wiki-lint.ts",
     "vitest.config.ts",
     "vitest.setup.ts",
     "apps/web/vite.config.ts",
     "apps/web/src/test-setup.ts",
+    "contracts/**/*.test.ts",
     "**/*.test.{ts,tsx}",
     "**/*.fake.ts",
     "**/reset.d.ts"
@@ -20,6 +21,107 @@
     "unused-dependencies": "error",
     "unused-dev-dependencies": "error",
     "type-only-dependencies": "error",
-    "test-only-dependencies": "error"
-  }
+    "test-only-dependencies": "error",
+    "dev-dependencies-in-production": "error",
+    "circular-dependencies": "error",
+    "boundary-violation": "error",
+    "policy-violation": "error"
+  },
+  "boundaries": {
+    "zones": [
+      {
+        "name": "tests",
+        "patterns": [
+          "contracts/**/*.test.ts",
+          "**/*.test.{ts,tsx}",
+          "**/*.fake.ts",
+          "**/test-setup.ts",
+          "vitest.setup.ts"
+        ]
+      },
+      {
+        "name": "domain-root",
+        "patterns": ["packages/domain/src/index.ts"]
+      },
+      {
+        "name": "domain-slice",
+        "autoDiscover": ["packages/domain/src"],
+        "publicFiles": ["index.ts"]
+      },
+      {
+        "name": "api-shell",
+        "patterns": ["apps/api/src/*.ts", "apps/api/src/adapters/**/*.ts"]
+      },
+      {
+        "name": "api-module",
+        "autoDiscover": ["apps/api/src/modules"],
+        "publicFiles": ["index.ts"]
+      },
+      {
+        "name": "web-shell",
+        "patterns": ["apps/web/src/*.{ts,tsx}", "apps/web/src/api/**/*.ts"]
+      },
+      {
+        "name": "web-feature",
+        "autoDiscover": ["apps/web/src/features"],
+        "publicFiles": ["index.ts", "index.tsx"]
+      }
+    ],
+    "rules": [
+      {
+        "from": "domain-root",
+        "allow": ["domain-slice"]
+      },
+      {
+        "from": "domain-slice",
+        "allow": ["domain-slice"]
+      },
+      {
+        "from": "api-shell",
+        "allow": ["api-shell", "api-module", "domain-root", "domain-slice"]
+      },
+      {
+        "from": "api-module",
+        "allow": ["api-shell", "api-module", "domain-root", "domain-slice"]
+      },
+      {
+        "from": "web-shell",
+        "allow": ["web-shell", "web-feature", "domain-root", "domain-slice"]
+      },
+      {
+        "from": "web-feature",
+        "allow": ["web-shell", "web-feature", "domain-root", "domain-slice"]
+      },
+      {
+        "from": "tests",
+        "allow": [
+          "tests",
+          "domain-root",
+          "domain-slice",
+          "api-shell",
+          "api-module",
+          "web-shell",
+          "web-feature"
+        ]
+      }
+    ],
+    "coverage": {
+      "requireAllFiles": true,
+      "allowUnmatched": [
+        "apps/web/index.html",
+        "vitest.config.ts",
+        "apps/web/vite.config.ts",
+        ".agents/**",
+        "**/reset.d.ts"
+      ]
+    }
+  },
+  "overrides": [
+    {
+      "files": ["**/*.test.{ts,tsx}"],
+      "rules": {
+        "boundary-violation": "off"
+      }
+    }
+  ]
 }

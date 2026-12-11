@@ -11,6 +11,7 @@ export type { HealthProbe };
 interface HealthModuleDependencies {
   readonly clock: Clock;
   readonly probes?: readonly HealthProbe[];
+  readonly probeTimeoutMs?: number;
 }
 
 interface HealthModule {
@@ -22,6 +23,6 @@ export function createHealthModule(
 ): HealthModule {
   const probes = deps.probes ?? [];
   return {
-    getHealth: () => evaluateHealth(deps.clock, probes),
+    getHealth: () => evaluateHealth(deps.clock, probes, deps.probeTimeoutMs),
   };
 }

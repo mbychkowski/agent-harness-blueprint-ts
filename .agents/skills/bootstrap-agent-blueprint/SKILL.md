@@ -24,7 +24,6 @@ description: ONLY run when explicitly invoked via /bootstrap-agent-blueprint. Do
 3. **Initialize `wiki/` via `wiki-author`:**
    - Update `wiki/index.md` with your project title and overview.
    - Use `wiki-author` to populate `wiki/glossary.md` with your ubiquitous domain terms (and draft an ADR in `wiki/adr/` if any foundational boundary decisions differ from defaults).
-   - Update `wiki/log.md` (newest-first).
 
 4. **Replace or clone the `health` slice via `deep-tdd`:**
    Use `packages/domain/src/health`, `apps/api/src/modules/health`, `apps/web/src/features/health`, and `wiki/modules/health.md` as the template for your first real vertical slice, then verify with `pnpm verify:ci`.

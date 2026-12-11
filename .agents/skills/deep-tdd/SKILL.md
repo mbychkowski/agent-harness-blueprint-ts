@@ -44,7 +44,7 @@ When a new module seam is genuinely non-obvious, sketch 2–3 distinct candidate
 
 ## 3. Good Tests vs. Anti-Patterns
 
-- **Test through `index.ts` only:** Never import non-`index.ts` slice files (including `/internal/`) in `*.test.ts` or `*.test.tsx` (enforced mechanically by `.dependency-cruiser.cjs`).
+- **Prefer testing through `index.ts`:** Default to testing observable behavior through the public `index.ts` seam (production imports across slices are enforced mechanically by `.fallowrc.json`). Only import a helper from `internal/` directly in a unit test when testing subtle edge cases of complex pure logic would otherwise obscure the test or force leaking private helpers onto `index.ts`.
 - **Fake at system boundaries only:** Use explicit in-memory adapter fakes (e.g. `createFakeClock()`, fake `HealthApiClient`) for time, randomness, network, DB, or filesystem—never mock your own internal collaborators.
 - **Avoid implementation-coupled tests:** Do not assert internal call counts/order, spy on private helpers, or bypass the interface to inspect internal state.
 - **Avoid tautological assertions:** Expected values must come from independent literals, worked examples, or the spec—never by recomputing the production formula in the test.

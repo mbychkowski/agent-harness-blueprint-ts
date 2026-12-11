@@ -1,18 +1,39 @@
-import { type HealthStatus, parseHealthStatus } from "@blueprint/domain";
+import {
+  HEALTH_ENDPOINT,
+  type HealthStatus,
+  parseHealthStatus,
+} from "@blueprint/domain";
 
-export interface HealthApiClient {
-  fetchHealth(): Promise<HealthStatus>;
+interface HealthRequestOptions {
+  readonly signal?: AbortSignal;
 }
 
-export function createHttpHealthApiClient(baseUrl = ""): HealthApiClient {
+export interface HealthApiClient {
+  fetchHealth(options?: HealthRequestOptions): Promise<HealthStatus>;
+}
+
+export function createHttpHealthApiClient(
+  baseUrl = "",
+  fetchImpl: typeof fetch = globalThis.fetch,
+): HealthApiClient {
   return {
-    async fetchHealth(): Promise<HealthStatus> {
-      const response = await fetch(`${baseUrl}/api/health`);
+    async fetchHealth(options?: HealthRequestOptions): Promise<HealthStatus> {
+      const init: RequestInit | undefined = options?.signal
+        ? { signal: options.signal }
+        : undefined;
+      const response = await fetchImpl(`${baseUrl}${HEALTH_ENDPOINT}`, init);
       const contentType = response.headers.get("content-type") ?? "";
+      const isJson = contentType.includes("application/json");
+
       if (response.ok) {
+        if (!isJson) {
+          throw new Error(
+            `Health request returned non-JSON response (${response.status})`,
+          );
+        }
         return parseHealthStatus(await response.json());
       }
-      if (response.status === 503 && contentType.includes("application/json")) {
+      if (response.status === 503 && isJson) {
         return parseHealthStatus(await response.json());
       }
       throw new Error(`Health request failed with status ${response.status}`);

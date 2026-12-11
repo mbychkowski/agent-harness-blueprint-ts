@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseHealthStatus } from "@blueprint/domain";
+import { HEALTH_ENDPOINT, parseHealthStatus } from "@blueprint/domain";
 
 import { createFakeClock } from "./adapters/clock.fake.ts";
 import { createApp } from "./app.ts";
@@ -16,7 +16,7 @@ describe("GET /api/health", () => {
       ],
     });
 
-    const response = await app.request("/api/health");
+    const response = await app.request(HEALTH_ENDPOINT);
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");
@@ -39,7 +39,7 @@ describe("GET /api/health", () => {
       ],
     });
 
-    const response = await app.request("/api/health");
+    const response = await app.request(HEALTH_ENDPOINT);
 
     expect(response.status).toBe(503);
     expect(response.headers.get("content-type")).toContain("application/json");
@@ -48,5 +48,21 @@ describe("GET /api/health", () => {
       checkedAt: "2026-12-10T12:05:00.000Z",
       checks: [{ name: "database", state: "down", detail: "unreachable" }],
     });
+  });
+
+  it("returns a safe 500 JSON error envelope on unhandled route exceptions", async () => {
+    const app = createApp({
+      clock: {
+        now() {
+          throw new Error("sensitive internal error");
+        },
+      },
+    });
+
+    const response = await app.request(HEALTH_ENDPOINT);
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(await response.json()).toEqual({ error: "Internal Server Error" });
   });
 });

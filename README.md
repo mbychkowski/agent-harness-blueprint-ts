@@ -2,10 +2,10 @@
 
 A TypeScript starter blueprint preconfigured for agentic software engineering, combining:
 
-- **pnpm Monorepo (`packages/domain`, `apps/api`, `apps/web`)**: React 19 + Vite + Hono + strictly decoupled domain package with `zod`-validated runtime boundaries.
-- **Committed Repo-Owned Skills (`.agents/skills/`)**: Zero global writes and zero external skill-sync drift. Two small agent-invocable skills (`deep-tdd` and `wiki-author`), plus manual `/spec-audit` (fresh-context spec & diff review) and deletable Day-0 `/bootstrap-agent-blueprint` slash skills.
-- **Structured `wiki/` Knowledge Base**: Plain Markdown progressive-disclosure docs validated deterministically by [.agents/skills/wiki-author/scripts/wiki-lint.ts](./.agents/skills/wiki-author/scripts/wiki-lint.ts).
-- **Mechanical Guardrails**: Biome v2 strict rules (including `useImportExtensions` for production Node ESM safety), read-only TypeScript checking + separate `tsconfig.build.json` production builds + `@total-typescript/ts-reset`, `dependency-cruiser`, `fallow dead-code --production`, Vitest with console hygiene enforcement, Lefthook (`pre-commit` + parallel `pre-push`), and GitHub Actions CI.
+- **pnpm Monorepo (`packages/domain`, `apps/api`, `apps/web`)**: React 19 + Vite + Hono + strictly decoupled domain package with `zod/mini` runtime boundaries, shared endpoint constants, and in-process API↔Web contract tests (`contracts/`).
+- **Committed Repo-Owned Skills (`.agents/skills/`)**: Zero global writes and zero external skill-sync drift. Two small agent-invocable skills (`deep-tdd` and `wiki-author`), plus manual `/spec-audit` (fresh-context spec & diff review) and deletable Day-0 `/bootstrap-agent-blueprint` slash skills, anchored by a single cross-agent [AGENTS.md](./AGENTS.md).
+- **Structured `wiki/` Knowledge Base**: Plain Markdown progressive-disclosure docs with source-file links and `#heading` anchors validated deterministically by [.agents/skills/wiki-author/scripts/wiki-lint.ts](./.agents/skills/wiki-author/scripts/wiki-lint.ts).
+- **Mechanical Guardrails**: Biome v2 strict rules (including `useImportExtensions` for production Node ESM safety), read-only TypeScript checking + clean `tsconfig.build.json` production builds + `@total-typescript/ts-reset`, unified `fallow` (`fallow architecture` boundaries/cycles + `fallow dead-code --production`), Vitest with console hygiene enforcement, Lefthook (`pre-commit` + fast parallel `pre-push`), and GitHub Actions CI.
 
 ---
 
@@ -32,10 +32,10 @@ pnpm install
 # Fast local verification loop (works on a fresh clone with zero dist/)
 pnpm verify
 
-# Full pre-merge / CI gate (adds strict module-to-wiki coverage + production build)
+# Full pre-merge / CI gate (adds strict wiki coverage + clean production build)
 pnpm verify:ci
 
-# Run Hono API (http://localhost:3001) + Vite web app (http://localhost:5173 with /api proxy)
+# Run Hono API (http://localhost:3001, native Node --watch) + Vite web app (http://localhost:5173 with /api proxy)
 pnpm dev
 ```
 
