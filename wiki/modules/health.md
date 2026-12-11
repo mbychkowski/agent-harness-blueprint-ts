@@ -84,8 +84,8 @@ Every property in this section is non-negotiable legality verified by Layer 3 **
   - MUST NOT render `role="alert"` when displaying a valid `HealthStatus` report (including `status: "down"` from HTTP `503`).
 - **Error Alert & Unmount Lifecycle:**
   - On client-side request or validation failure, renders `role="alert"` visibly inside `"Service Health"` with non-empty text:
-    - For `Error` rejections with a non-empty message, displays `error.message` without leaking stack frames.
-    - For non-`Error` throws or empty `Error.message`, displays a non-empty generic fallback message without exposing or stringifying the raw thrown value (never `String(err)` or `"[object Object]"`).
+    - For `Error` rejections with a non-empty trimmed message (`error.message.trim().length > 0`), displays `error.message` without leaking stack frames.
+    - For non-`Error` throws or empty/whitespace-only `Error.message` (`error.message.trim().length === 0`), displays a non-empty generic fallback message without exposing or stringifying the raw thrown value (never `String(err)` or `"[object Object]"`).
   - Aborts in-flight requests on unmount and ignores `AbortError` and late post-unmount settlements without triggering state updates or console warnings.
 
 ## Evolvable Behavior & Design Freedom (Non-Gated)

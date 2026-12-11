@@ -14,6 +14,8 @@ sources:
 x-blueprint-contracts:
   - packages/domain/src/health/contract.ts
   - packages/domain/src/health/index.ts
+  - apps/api/src/modules/health/contract.ts
+  - apps/api/src/modules/health/index.ts
   - apps/api/src/app.ts
   - apps/web/src/api/client.ts
   - apps/web/src/features/health/contract.ts

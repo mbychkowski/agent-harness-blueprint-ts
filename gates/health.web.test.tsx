@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { HealthApiClient } from "../apps/web/src/api/client.ts";
@@ -29,10 +29,31 @@ function escapeRegExp(value: string): string {
 function expectVisibleText(region: HTMLElement, text: string): void {
   const matches = within(region).getAllByText(new RegExp(escapeRegExp(text)));
   expect(matches.length).toBeGreaterThanOrEqual(1);
-  expect(matches.some((el) => el.isConnected)).toBe(true);
   for (const match of matches) {
     expect(match).toBeVisible();
   }
+}
+
+async function waitForSettledRegion(
+  timestampPattern: RegExp,
+): Promise<HTMLElement> {
+  return waitFor(() => {
+    const region = getServiceHealthRegion();
+    expect(within(region).getByText(timestampPattern)).toBeVisible();
+    return region;
+  });
+}
+
+async function waitForRegionAlert(): Promise<{
+  readonly region: HTMLElement;
+  readonly alert: HTMLElement;
+}> {
+  return waitFor(() => {
+    const region = getServiceHealthRegion();
+    const alert = within(region).getByRole("alert");
+    expect(alert).toBeVisible();
+    return { region, alert };
+  });
 }
 
 function normalizeVisibleText(element: HTMLElement): string {
@@ -63,9 +84,9 @@ describe("HealthPanel web feature gate (public seam)", () => {
 
     render(<HealthPanel client={deferredClient} />);
 
-    const region = getServiceHealthRegion();
-    expect(region).toBeVisible();
-    expect(isLoadingIndicatorActive(region)).toBe(true);
+    const loadingRegion = getServiceHealthRegion();
+    expect(loadingRegion).toBeVisible();
+    expect(isLoadingIndicatorActive(loadingRegion)).toBe(true);
 
     resolveHealth?.({
       status: "ok",
@@ -73,10 +94,11 @@ describe("HealthPanel web feature gate (public seam)", () => {
       checks: [{ name: "api", state: "ok" }],
     });
 
-    expect(
-      await within(region).findByText(/2026-12-09T12:00:00\.000Z/),
-    ).toBeVisible();
-    expect(isLoadingIndicatorActive(getServiceHealthRegion())).toBe(false);
+    const settledRegion = await waitForSettledRegion(
+      /2026-12-09T12:00:00\.000Z/,
+    );
+    expect(settledRegion).toBeVisible();
+    expect(isLoadingIndicatorActive(settledRegion)).toBe(false);
   });
 
   it("renders verbatim timestamp, all check names and optional details in configured order, and no alert on valid down reports", async () => {
@@ -94,10 +116,7 @@ describe("HealthPanel web feature gate (public seam)", () => {
 
     render(<HealthPanel client={fakeClient} />);
 
-    const region = getServiceHealthRegion();
-    expect(
-      await within(region).findByText(/2026-12-09T12:00:00\.000Z/),
-    ).toBeVisible();
+    const region = await waitForSettledRegion(/2026-12-09T12:00:00\.000Z/);
     expect(isLoadingIndicatorActive(region)).toBe(false);
     expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
 
@@ -134,10 +153,7 @@ describe("HealthPanel web feature gate (public seam)", () => {
       };
 
       const { unmount } = render(<HealthPanel client={client} />);
-      const region = getServiceHealthRegion();
-      expect(
-        await within(region).findByText(/2026-12-09T12:00:00\.000Z/),
-      ).toBeVisible();
+      const region = await waitForSettledRegion(/2026-12-09T12:00:00\.000Z/);
       expect(isLoadingIndicatorActive(region)).toBe(false);
       expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
       overallTexts.push(normalizeVisibleText(region));
@@ -160,10 +176,7 @@ describe("HealthPanel web feature gate (public seam)", () => {
       };
 
       const { unmount } = render(<HealthPanel client={client} />);
-      const region = getServiceHealthRegion();
-      expect(
-        await within(region).findByText(/2026-12-09T12:00:00\.000Z/),
-      ).toBeVisible();
+      const region = await waitForSettledRegion(/2026-12-09T12:00:00\.000Z/);
       expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
       perCheckTexts.push(normalizeVisibleText(region));
       unmount();
@@ -171,7 +184,7 @@ describe("HealthPanel web feature gate (public seam)", () => {
     expect(new Set(perCheckTexts).size).toBe(HEALTH_STATES.length);
   });
 
-  it("renders Error.message in role='alert' inside Service Health and safe non-empty fallback on non-Error or empty-message rejections", async () => {
+  it("renders Error.message in role='alert' inside Service Health and safe non-empty fallback on non-Error or whitespace-only Error rejections", async () => {
     const errorClient: HealthApiClient = {
       fetchHealth: async () => {
         throw new Error("API unavailable");
@@ -179,24 +192,22 @@ describe("HealthPanel web feature gate (public seam)", () => {
     };
 
     const first = render(<HealthPanel client={errorClient} />);
-    const firstRegion = getServiceHealthRegion();
-    const firstAlert = await within(firstRegion).findByRole("alert");
-    expect(firstAlert).toBeVisible();
+    const { region: firstRegion, alert: firstAlert } =
+      await waitForRegionAlert();
     expect(firstAlert).toHaveTextContent("API unavailable");
     expect(firstAlert.textContent ?? "").not.toMatch(STACK_FRAME_PATTERN);
     expect(isLoadingIndicatorActive(firstRegion)).toBe(false);
     first.unmount();
 
-    const nonErrorClient: HealthApiClient = {
+    const nonErrorStringClient: HealthApiClient = {
       fetchHealth: async () => {
         throw "secret-raw-failure";
       },
     };
 
-    const second = render(<HealthPanel client={nonErrorClient} />);
-    const secondRegion = getServiceHealthRegion();
-    const secondAlert = await within(secondRegion).findByRole("alert");
-    expect(secondAlert).toBeVisible();
+    const second = render(<HealthPanel client={nonErrorStringClient} />);
+    const { region: secondRegion, alert: secondAlert } =
+      await waitForRegionAlert();
     const secondText = (secondAlert.textContent ?? "").trim();
     expect(secondText.length).toBeGreaterThan(0);
     expect(secondText).not.toContain("secret-raw-failure");
@@ -204,19 +215,34 @@ describe("HealthPanel web feature gate (public seam)", () => {
     expect(isLoadingIndicatorActive(secondRegion)).toBe(false);
     second.unmount();
 
+    const nonErrorObjectClient: HealthApiClient = {
+      fetchHealth: async () => {
+        throw { secret: "raw-object-secret" };
+      },
+    };
+
+    const third = render(<HealthPanel client={nonErrorObjectClient} />);
+    const { region: thirdRegion, alert: thirdAlert } =
+      await waitForRegionAlert();
+    const thirdText = (thirdAlert.textContent ?? "").trim();
+    expect(thirdText.length).toBeGreaterThan(0);
+    expect(thirdText).not.toContain("raw-object-secret");
+    expect(thirdText).not.toContain("[object Object]");
+    expect(isLoadingIndicatorActive(thirdRegion)).toBe(false);
+    third.unmount();
+
     const emptyErrorClient: HealthApiClient = {
       fetchHealth: async () => {
         throw new Error("   ");
       },
     };
 
-    const third = render(<HealthPanel client={emptyErrorClient} />);
-    const thirdRegion = getServiceHealthRegion();
-    const thirdAlert = await within(thirdRegion).findByRole("alert");
-    expect(thirdAlert).toBeVisible();
-    expect((thirdAlert.textContent ?? "").trim().length).toBeGreaterThan(0);
-    expect(isLoadingIndicatorActive(thirdRegion)).toBe(false);
-    third.unmount();
+    const fourth = render(<HealthPanel client={emptyErrorClient} />);
+    const { region: fourthRegion, alert: fourthAlert } =
+      await waitForRegionAlert();
+    expect((fourthAlert.textContent ?? "").trim().length).toBeGreaterThan(0);
+    expect(isLoadingIndicatorActive(fourthRegion)).toBe(false);
+    fourth.unmount();
   });
 
   it("aborts in-flight requests on unmount and ignores AbortError and late settlements silently", async () => {
