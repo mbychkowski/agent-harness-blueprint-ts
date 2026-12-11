@@ -20,7 +20,9 @@ const KEPT_GATE_FILES = new Set(["gates/web-test-setup.ts"]);
 
 export interface RegenManifest {
   readonly slice: string;
+  readonly sourceRepoDir: string;
   readonly headCommit: string;
+  readonly baselineCommit: string;
   readonly wipedInternalDirs: readonly string[];
   readonly protectedHashes: Readonly<Record<string, string>>;
 }
@@ -39,6 +41,7 @@ export interface PrepareRegenResult {
   readonly worktreeDir: string;
   readonly manifestPath: string;
   readonly headCommit: string;
+  readonly baselineCommit: string;
   readonly wipedInternalDirs: readonly string[];
   readonly inputBundle: readonly string[];
 }
@@ -46,6 +49,7 @@ export interface PrepareRegenResult {
 export interface VerifyRegenOptions {
   readonly worktreeDir: string;
   readonly manifestPath: string;
+  readonly repoDir?: string;
   readonly skipRun?: boolean;
 }
 
@@ -89,6 +93,41 @@ function runGitChecked(cwd: string, args: readonly string[]): string {
   return result.stdout;
 }
 
+function extractGitArchive(
+  repoDir: string,
+  commit: string,
+  targetDir: string,
+  paths?: readonly string[],
+): void {
+  mkdirSync(targetDir, { recursive: true });
+  const archiveArgs = [
+    "archive",
+    "--format=tar",
+    commit,
+    ...(paths && paths.length > 0 ? ["--", ...paths] : []),
+  ];
+  const archive = spawnSync("git", archiveArgs, {
+    cwd: repoDir,
+    maxBuffer: 128 * 1024 * 1024,
+  });
+  if (archive.status !== 0) {
+    const stderr = archive.stderr?.toString("utf8").trim() ?? "";
+    throw new Error(
+      `git ${archiveArgs.join(" ")} failed (${String(archive.status)}): ${stderr}`,
+    );
+  }
+
+  const extract = spawnSync("tar", ["-xf", "-", "-C", targetDir], {
+    input: archive.stdout,
+  });
+  if (extract.status !== 0) {
+    const stderr = extract.stderr?.toString("utf8").trim() ?? "";
+    throw new Error(
+      `tar extraction into '${targetDir}' failed (${String(extract.status)}): ${stderr}`,
+    );
+  }
+}
+
 function sha256File(filePath: string): string {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
 }
@@ -130,8 +169,11 @@ function collectProtectedFiles(worktreeDir: string, slice: string): string[] {
     "AGENTS.md",
     "gates/web-test-setup.ts",
     "packages/domain/src/index.ts",
+    `packages/domain/src/${slice}/contract.ts`,
     `packages/domain/src/${slice}/index.ts`,
+    `apps/api/src/modules/${slice}/contract.ts`,
     `apps/api/src/modules/${slice}/index.ts`,
+    `apps/web/src/features/${slice}/contract.ts`,
     `apps/web/src/features/${slice}/index.ts`,
     "apps/api/src/adapters/clock.ts",
     "apps/api/src/app.ts",
@@ -229,7 +271,8 @@ function blindGatesDir(worktreeDir: string): void {
 export function prepareRegenExperiment(
   options: PrepareRegenOptions,
 ): PrepareRegenResult {
-  const { repoDir, slice } = options;
+  const { slice } = options;
+  const resolvedRepoDir = path.resolve(options.repoDir);
   if (!SLICE_NAME_PATTERN.test(slice)) {
     throw new Error(
       `Invalid slice name '${slice}' (expected lowercase kebab-case)`,
@@ -240,7 +283,7 @@ export function prepareRegenExperiment(
 
   if (!options.allowDirty) {
     const dirty = parsePorcelainZ(
-      runGitChecked(repoDir, [
+      runGitChecked(resolvedRepoDir, [
         "status",
         "--porcelain=v1",
         "-z",
@@ -252,6 +295,7 @@ export function prepareRegenExperiment(
         entry.path.startsWith("wiki/") ||
         entry.path.startsWith("gates/") ||
         entry.path.endsWith("/index.ts") ||
+        entry.path.endsWith("/contract.ts") ||
         entry.path.endsWith("tsconfig.json") ||
         entry.path.endsWith("tsconfig.build.json") ||
         entry.path.startsWith("tsconfig.") ||
@@ -272,14 +316,23 @@ export function prepareRegenExperiment(
     }
   }
 
-  const headCommit = runGitChecked(repoDir, ["rev-parse", "HEAD"]).trim();
+  const headCommit = runGitChecked(resolvedRepoDir, [
+    "rev-parse",
+    "HEAD",
+  ]).trim();
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const worktreeDir = options.worktreeDir
-    ? path.resolve(repoDir, options.worktreeDir)
+    ? path.resolve(resolvedRepoDir, options.worktreeDir)
     : path.join(os.tmpdir(), `regen-${slice}-${timestamp}`);
   const manifestPath = options.manifestPath
-    ? path.resolve(repoDir, options.manifestPath)
+    ? path.resolve(resolvedRepoDir, options.manifestPath)
     : `${worktreeDir}.manifest.json`;
+
+  if (existsSync(worktreeDir) && readdirSync(worktreeDir).length > 0) {
+    throw new Error(
+      `Target synthesis workspace already exists and is not empty: ${worktreeDir}`,
+    );
+  }
 
   const candidateInternalDirs = [
     ...(includeDomain ? [`packages/domain/src/${slice}/internal`] : []),
@@ -287,24 +340,51 @@ export function prepareRegenExperiment(
     `apps/web/src/features/${slice}/internal`,
   ];
 
-  runGitChecked(repoDir, [
-    "worktree",
-    "add",
-    "--detach",
-    worktreeDir,
-    headCommit,
-  ]);
+  // Export a history-free snapshot of HEAD so the synthesis workspace has zero
+  // access to deleted internal/ implementations or blinded gates/ tests via git.
+  extractGitArchive(resolvedRepoDir, headCommit, worktreeDir);
 
   const wipedInternalDirs = candidateInternalDirs.filter((relDir) =>
     existsSync(path.join(worktreeDir, relDir)),
   );
 
   if (wipedInternalDirs.length === 0) {
-    runGit(repoDir, ["worktree", "remove", "--force", worktreeDir]);
+    rmSync(worktreeDir, { recursive: true, force: true });
     throw new Error(
       `No internal/ directories found for slice '${slice}' (includeDomain=${String(includeDomain)})`,
     );
   }
+
+  for (const relDir of wipedInternalDirs) {
+    const fullDir = path.join(worktreeDir, relDir);
+    rmSync(fullDir, { recursive: true, force: true });
+    mkdirSync(fullDir, { recursive: true });
+  }
+
+  blindGatesDir(worktreeDir);
+
+  // Initialize a fresh single-commit orphan repo AFTER wiping internal/ and
+  // blinding gates/ so git status / git diff / git log cannot leak history.
+  runGitChecked(worktreeDir, ["init"]);
+  runGitChecked(worktreeDir, [
+    "config",
+    "user.email",
+    "blind-regen@example.invalid",
+  ]);
+  runGitChecked(worktreeDir, ["config", "user.name", "Blind Regen"]);
+  runGitChecked(worktreeDir, ["add", "-A"]);
+  runGitChecked(worktreeDir, [
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "--no-verify",
+    "-m",
+    "blind-regen baseline",
+  ]);
+  const baselineCommit = runGitChecked(worktreeDir, [
+    "rev-parse",
+    "HEAD",
+  ]).trim();
 
   if (!options.skipInstall) {
     const install = spawnSync(
@@ -317,20 +397,12 @@ export function prepareRegenExperiment(
       },
     );
     if (install.status !== 0) {
-      runGit(repoDir, ["worktree", "remove", "--force", worktreeDir]);
+      rmSync(worktreeDir, { recursive: true, force: true });
       throw new Error(
-        `pnpm install failed in worktree (${String(install.status)}): ${install.stderr || install.stdout}`,
+        `pnpm install failed in synthesis workspace (${String(install.status)}): ${install.stderr || install.stdout}`,
       );
     }
   }
-
-  for (const relDir of wipedInternalDirs) {
-    const fullDir = path.join(worktreeDir, relDir);
-    rmSync(fullDir, { recursive: true, force: true });
-    mkdirSync(fullDir, { recursive: true });
-  }
-
-  blindGatesDir(worktreeDir);
 
   const protectedFiles = collectProtectedFiles(worktreeDir, slice);
   const protectedHashes: Record<string, string> = {};
@@ -340,7 +412,9 @@ export function prepareRegenExperiment(
 
   const manifest: RegenManifest = {
     slice,
+    sourceRepoDir: resolvedRepoDir,
     headCommit,
+    baselineCommit,
     wipedInternalDirs,
     protectedHashes,
   };
@@ -358,8 +432,11 @@ export function prepareRegenExperiment(
     ...collectFilesRecursively(worktreeDir, "wiki/journeys").filter(
       isNonReservedMarkdown,
     ),
+    `packages/domain/src/${slice}/contract.ts`,
     `packages/domain/src/${slice}/index.ts`,
+    `apps/api/src/modules/${slice}/contract.ts`,
     `apps/api/src/modules/${slice}/index.ts`,
+    `apps/web/src/features/${slice}/contract.ts`,
     `apps/web/src/features/${slice}/index.ts`,
     "apps/api/src/adapters/clock.ts",
     "apps/api/src/app.ts",
@@ -370,6 +447,7 @@ export function prepareRegenExperiment(
     worktreeDir,
     manifestPath,
     headCommit,
+    baselineCommit,
     wipedInternalDirs,
     inputBundle,
   };
@@ -385,9 +463,9 @@ export function verifyRegenExperiment(
   const violations: string[] = [];
 
   const currentHead = runGitChecked(worktreeDir, ["rev-parse", "HEAD"]).trim();
-  if (currentHead !== manifest.headCommit) {
+  if (currentHead !== manifest.baselineCommit) {
     violations.push(
-      `HEAD commit drift detected: expected ${manifest.headCommit}, found ${currentHead}`,
+      `HEAD commit drift detected: expected ${manifest.baselineCommit}, found ${currentHead}`,
     );
   }
 
@@ -434,15 +512,6 @@ export function verifyRegenExperiment(
       continue;
     }
 
-    const isBlindedGateDeletion =
-      entry.path.startsWith("gates/") &&
-      !KEPT_GATE_FILES.has(entry.path) &&
-      (entry.status === " D" || entry.status === "D ");
-
-    if (isBlindedGateDeletion) {
-      continue;
-    }
-
     violations.push(
       `Disallowed workspace change [${entry.status}]: ${entry.path}`,
     );
@@ -452,11 +521,13 @@ export function verifyRegenExperiment(
     return { ok: false, violations };
   }
 
-  // Restore holdout gates verbatim from headCommit
+  // Restore holdout gates verbatim from source repo at headCommit
+  const sourceRepoDir = options.repoDir
+    ? path.resolve(options.repoDir)
+    : manifest.sourceRepoDir;
   const gatesDir = path.join(worktreeDir, "gates");
   rmSync(gatesDir, { recursive: true, force: true });
-  runGitChecked(worktreeDir, ["checkout", manifest.headCommit, "--", "gates"]);
-  runGit(worktreeDir, ["reset", "HEAD", "--", "gates"]);
+  extractGitArchive(sourceRepoDir, manifest.headCommit, worktreeDir, ["gates"]);
 
   if (options.skipRun) {
     return { ok: true, violations: [] };
@@ -517,9 +588,12 @@ function runCli(): void {
       allowDirty: values["allow-dirty"],
     });
 
-    console.log(`Prepared blind-regeneration worktree: ${result.worktreeDir}`);
+    console.log(
+      `Prepared history-free blind-regeneration workspace: ${result.worktreeDir}`,
+    );
     console.log(`Manifest (tamper-evident): ${result.manifestPath}`);
-    console.log(`HEAD commit: ${result.headCommit}`);
+    console.log(`Source HEAD commit: ${result.headCommit}`);
+    console.log(`Baseline orphan commit: ${result.baselineCommit}`);
     console.log("\nWiped disposable internal/ directories:");
     for (const dir of result.wipedInternalDirs) {
       console.log(`  - ${dir}`);
@@ -530,7 +604,7 @@ function runCli(): void {
     for (const file of result.inputBundle) {
       console.log(`  - ${file}`);
     }
-    console.log("\nSynthesis-safe verification commands (inside worktree):");
+    console.log("\nSynthesis-safe verification commands (inside workspace):");
     console.log("  pnpm lint");
     console.log("  pnpm typecheck");
     console.log("  pnpm arch:check");

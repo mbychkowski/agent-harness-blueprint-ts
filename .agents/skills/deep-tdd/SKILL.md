@@ -13,7 +13,7 @@ Design **deep modules** (substantial behavior behind a small `index.ts` interfac
 
 - **Depth is leverage at the interface:** A module is deep when callers (and tests) gain high capability while learning few entry points, simple parameters, and clear invariants/error modes. Avoid shallow pass-through wrappers.
 - **The deletion test:** Imagine deleting the module. If complexity disappears, it was a pass-through; if complexity duplicates across callers, it earns its keep.
-- **Seam placement:** Place the durable public seam (`index.ts` owning public types, constants, and callable signatures) at the slice root and keep disposable implementation helpers inside `internal/` under distinct internal export names (avoiding `fallow` duplicate-export or cycle issues). Don't introduce an adapter port unless at least two concrete adapters exist (typically production + test fake).
+- **Seam placement:** Place durable pure types/constants in a sibling `contract.ts` and the public entrypoint in `index.ts` at the slice root, delegating solely to a single opaque `./internal/index.ts` default export typed against `./contract.ts`. Keep all private implementation files and helper names inside `internal/` (which may import types from `../contract.ts`, never `../index.ts`), so Layer 2 dictates zero private file layout or helper signatures. Don't introduce an adapter port unless at least two concrete adapters exist (typically production + test fake).
 - **Testable interfaces by construction:**
   1. **Inject dependencies, don't instantiate them** (`createHealthModule({ clock, probes })`, not `new Date()` or `fetch()` buried inside).
   2. **Prefer pure computation returning results** over mutating inputs or hidden side effects (keep core rules in `packages/domain`).

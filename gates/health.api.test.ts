@@ -118,6 +118,41 @@ describe("health API module gate (public seam)", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("defaults probeTimeoutMs to 5000 ms when omitted", async () => {
+    vi.useFakeTimers();
+
+    const clock = createFakeClock("2026-12-09T10:38:00.000Z");
+    const health = createHealthModule({
+      clock,
+      probes: [
+        () =>
+          new Promise(() => {
+            // intentionally never resolves
+          }),
+      ],
+    });
+
+    let settled = false;
+    const reportPromise = health.getHealth().then((result) => {
+      settled = true;
+      return result;
+    });
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(settled).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    const report = await reportPromise;
+
+    expect(settled).toBe(true);
+    expect(report).toEqual({
+      status: "down",
+      checkedAt: "2026-12-09T10:38:00.000Z",
+      checks: [{ name: "probe-1", state: "down", detail: "probe timed out" }],
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("clears probe timeout timers immediately when all probes resolve early", async () => {
     vi.useFakeTimers();
 

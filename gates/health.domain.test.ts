@@ -66,13 +66,17 @@ describe("health domain gate (public seam)", () => {
     expect(report.checks).toEqual([{ name: "api", state: "ok" }]);
   });
 
-  it("rejects invalid checkedAt timestamps in aggregateHealthReport", () => {
-    expectPlainTextError(() =>
-      aggregateHealthReport([{ name: "api", state: "ok" }], "not-a-timestamp"),
-    );
-    expectPlainTextError(() =>
-      aggregateHealthReport([{ name: "api", state: "ok" }], ""),
-    );
+  it("rejects non-ISO-8601 and date-only checkedAt timestamps in aggregateHealthReport", () => {
+    for (const invalidTimestamp of [
+      "not-a-timestamp",
+      "",
+      "2026-12-09",
+      "December 9, 2026",
+    ]) {
+      expectPlainTextError(() =>
+        aggregateHealthReport([{ name: "api", state: "ok" }], invalidTimestamp),
+      );
+    }
   });
 
   describe("parseHealthStatus", () => {
@@ -107,7 +111,7 @@ describe("health domain gate (public seam)", () => {
       );
     });
 
-    it("rejects invalid states, timestamps, empty names, and non-object inputs with plain-text errors", () => {
+    it("rejects invalid states, timestamps (including date-only and non-ISO strings), empty names, and non-object inputs with plain-text errors", () => {
       expectPlainTextError(() =>
         parseHealthStatus({
           status: "healthy",
@@ -115,6 +119,15 @@ describe("health domain gate (public seam)", () => {
           checks: [{ name: "", state: "broken" }],
         }),
       );
+      for (const invalidTimestamp of ["2026-12-09", "December 9, 2026"]) {
+        expectPlainTextError(() =>
+          parseHealthStatus({
+            status: "ok",
+            checkedAt: invalidTimestamp,
+            checks: [],
+          }),
+        );
+      }
       expectPlainTextError(() => parseHealthStatus("not-an-object"));
       expectPlainTextError(() => parseHealthStatus(null));
     });
