@@ -1,7 +1,5 @@
 import * as z from "zod/mini";
 
-export const HEALTH_ENDPOINT = "/api/health" as const;
-
 const HealthStateSchema = z.enum(["ok", "degraded", "down"]);
 const CheckedAtSchema = z.iso.datetime();
 
@@ -21,11 +19,11 @@ const HealthStatusSchema = z.readonly(
   }),
 );
 
-export type HealthState = z.infer<typeof HealthStateSchema>;
-export type ServiceCheck = z.infer<typeof ServiceCheckSchema>;
-export type HealthStatus = z.infer<typeof HealthStatusSchema>;
+type HealthState = z.infer<typeof HealthStateSchema>;
+type ServiceCheck = z.infer<typeof ServiceCheckSchema>;
+type HealthStatus = z.infer<typeof HealthStatusSchema>;
 
-export function parseHealthStatus(input: unknown): HealthStatus {
+export function parseHealthPayload(input: unknown): HealthStatus {
   const result = HealthStatusSchema.safeParse(input);
   if (!result.success) {
     const issues = result.error.issues
@@ -46,7 +44,7 @@ function aggregateHealthState(checks: readonly ServiceCheck[]): HealthState {
   return "ok";
 }
 
-export function aggregateHealthReport(
+export function buildHealthReport(
   checks: readonly ServiceCheck[],
   checkedAt: string,
 ): HealthStatus {

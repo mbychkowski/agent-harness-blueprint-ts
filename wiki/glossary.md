@@ -4,9 +4,9 @@ title: Ubiquitous Glossary
 description: Canonical vocabulary for domain concepts, module boundaries, living specifications, and deterministic verification in this workspace.
 tags: [glossary, ubiquitous-language, architecture]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T15:45:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T16:55:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T15:45:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T16:55:00Z" }
 x-blueprint-seams:
   - packages/domain/src/index.ts
   - apps/api/src/adapters/clock.ts
@@ -20,7 +20,7 @@ Aggregate runtime health snapshot returned by the service (`"ok"`, `"degraded"`,
 
 ## Module Seam
 
-The narrow public entrypoint (`index.ts`) of a domain slice (`packages/domain/src/<name>/`), API module (`apps/api/src/modules/<name>/`), or web feature (`apps/web/src/features/<name>/`) that exposes stable types and factory/component contracts while hiding disposable implementation details under `internal/`. Enforced mechanically for production imports by `.fallowrc.json` as described in [ADR 001](./adr/001-fallow-boundaries-zod-mini-and-contract-tests.md).
+The narrow public entrypoint (`index.ts`) of a domain slice (`packages/domain/src/<name>/`), API module (`apps/api/src/modules/<name>/`), or web feature (`apps/web/src/features/<name>/`) that owns durable public types, constants, and factory/component contracts while hiding disposable implementation details under `internal/`. Enforced mechanically for production imports and `contracts/` holdout oracles by `.fallowrc.json` as described in [ADR 001](./adr/001-fallow-boundaries-zod-mini-and-contract-tests.md) and [ADR 003](./adr/003-holdout-contract-oracles-and-durable-seams.md).
 
 ## Adapter Fake
 
@@ -36,4 +36,4 @@ An end-to-end actor goal documented under `wiki/journeys/` describing cross-laye
 
 ## Deterministic Oracle
 
-Layer 3 of the blueprint: automated, reproducible verification checks (`contracts/`, seam test suites, and `pnpm verify:ci`) that mechanically prove implementations satisfy Layer 1 specs and Layer 2 contracts.
+Layer 3 of the blueprint: isolated, seam-only holdout verification suites under `contracts/` (mechanically blocked from importing `internal/` per [ADR 003](./adr/003-holdout-contract-oracles-and-durable-seams.md)) plus `pnpm verify:ci`, proving implementations satisfy Layer 1 specs and Layer 2 contracts.

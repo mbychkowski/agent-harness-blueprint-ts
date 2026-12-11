@@ -41,7 +41,7 @@ Every non-reserved `.md` concept under `wiki/` starts with YAML 1.2 Core Schema 
   - Never link outside `wiki/` (no `../../packages/...` or `file:` URIs).
 - **Bind Layer 2 & 3 via `x-blueprint-*` (§4.1):**
   - `x-blueprint-seams`: repo-root-relative paths to public seams (`index.ts`, public adapters/clients, `app.ts` — never `internal/`, `*.test.*`, or `*.fake.*`).
-  - `x-blueprint-oracles`: repo-root-relative paths to deterministic test/contract oracles (never `internal/`).
+  - `x-blueprint-oracles`: repo-root-relative paths to deterministic test/contract oracles (never `internal/`; in `strict` mode, `Module Spec` and `User Journey` oracles MUST live under `contracts/`).
   - `x-blueprint-config`: repo-root-relative paths to architectural config/tooling files (never `internal/`).
 - **Zero `internal/` Leakage:** Never link or bind into `internal/`, never mention concrete `internal/` file paths in prose/inline code, and never mention `internal/` or private implementation mechanics in `wiki/modules/` or `wiki/journeys/`.
 

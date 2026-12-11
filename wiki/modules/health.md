@@ -4,9 +4,9 @@ title: Health Module
 description: Public domain aggregation, API probe orchestration, and web status display contract for service health checks.
 tags: [health, reference-slice, observability]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T15:45:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T16:45:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T15:45:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T16:45:00Z" }
 sources:
   - id: adr-001
     resource: /adr/001-fallow-boundaries-zod-mini-and-contract-tests.md
@@ -14,6 +14,9 @@ sources:
   - id: adr-002
     resource: /adr/002-okf-v03-living-spec-and-layer-separation.md
     title: "ADR 002: OKF v0.3 Living Spec and Layer Separation"
+  - id: adr-003
+    resource: /adr/003-holdout-contract-oracles-and-durable-seams.md
+    title: "ADR 003: Holdout Contract Oracles and Durable Layer 2 Seams"
 x-blueprint-seams:
   - packages/domain/src/health/index.ts
   - apps/api/src/modules/health/index.ts
@@ -22,35 +25,34 @@ x-blueprint-seams:
   - apps/web/src/api/client.ts
   - apps/web/src/features/health/index.ts
 x-blueprint-oracles:
-  - contracts/health.contract.test.ts
   - contracts/domain-purity.test.ts
-  - packages/domain/src/health/health-status.test.ts
-  - apps/api/src/modules/health/health.test.ts
-  - apps/api/src/app.test.ts
-  - apps/web/src/api/client.test.ts
-  - apps/web/src/features/health/health.test.tsx
+  - contracts/health/health-domain.contract.test.ts
+  - contracts/health/health-api.contract.test.ts
+  - contracts/health/health-http.contract.test.ts
+  - contracts/health/health-web.contract.test.tsx
+  - contracts/health/health-journey.contract.test.tsx
 ---
 
 # Health Module
 
-The `health` vertical slice defines the reference public contract for reporting and displaying service health across domain, API, and web layers.[^adr-001][^adr-002]
+The `health` vertical slice defines the reference public contract for reporting and displaying service health across domain, API, and web layers.[^adr-001][^adr-002][^adr-003]
 
 ## Domain Contract (`@blueprint/domain`)
 
 - **Public Exports:** `HEALTH_ENDPOINT` (`"/api/health"`), `aggregateHealthReport(checks, checkedAt)`, `parseHealthStatus(input)`, and immutable types `HealthState` (`"ok" | "degraded" | "down"`), `ServiceCheck` (`{ name, state, detail? }`), and `HealthStatus` (`{ status, checkedAt, checks }`).
 - **Invariants:**
-  - `checkedAt` MUST be a valid ISO-8601 datetime string; invalid timestamps throw an `Error`.
+  - `checkedAt` MUST be a valid ISO-8601 datetime string; invalid timestamps throw a non-empty plain-text `Error`.
   - `ServiceCheck.name` MUST be a non-empty string; `detail` is optional (omitted when absent, never explicit `undefined`).
   - Aggregation precedence: any `"down"` check → `"down"`; else any `"degraded"` check → `"degraded"`; else `"ok"` (including an empty `checks` list).
   - `aggregateHealthReport` copies the input `checks` array so caller mutation cannot alter the returned report.
-  - `parseHealthStatus(input)` validates untrusted wire payloads at runtime and throws a descriptive `Error` on schema mismatch.
+  - `parseHealthStatus(input)` validates untrusted wire payloads at runtime, strips unrecognized keys from both the top-level payload and each check object, and throws a human-readable plain-text `Error` on schema mismatch (never raw serialized schema-library JSON).
 
 ## API Contract (`createHealthModule` & `GET /api/health`)
 
 - **Public Seam:** `createHealthModule({ clock, probes?, probeTimeoutMs? })` returns `{ getHealth(): Promise<HealthStatus> }`.
 - **Behavior & Edge Cases:**
-  - When `probes` is omitted or empty, runs a default `"api"` check reporting `state: "ok"` and `detail: "ready"`.
-  - Runs all configured probes concurrently and stamps `checkedAt` from `clock.now().toISOString()`.
+  - When `probes` is omitted or empty (`[]`), runs a default `"api"` check reporting `state: "ok"` and `detail: "ready"`.
+  - Runs all configured probes concurrently, preserves their configured input order in `HealthStatus.checks`, and stamps `checkedAt` from `clock.now().toISOString()`.
   - Each probe is bounded by `probeTimeoutMs` (default `5000` ms). A throwing or rejecting probe resolves to `{ name: "probe-<1-based-index>", state: "down", detail: "probe failed" }`; a timed-out probe resolves to `{ name: "probe-<1-based-index>", state: "down", detail: "probe timed out" }`.
   - Raw probe error messages and stack traces MUST NOT leak into `detail`.
   - Pending probe timers MUST be cleared once a probe settles so no dangling timers remain active.
@@ -64,12 +66,12 @@ The `health` vertical slice defines the reference public contract for reporting 
 - **Client (`createHttpHealthApiClient`):**
   - Requests `GET <baseUrl><HEALTH_ENDPOINT>` and forwards an optional `AbortSignal`.
   - Validates `application/json` payloads via `parseHealthStatus()` on `2xx` responses and on `503` JSON responses.
-  - Rejects with a descriptive `Error` on non-JSON `2xx` responses, non-`503` error statuses (such as `500`), non-JSON `503` responses, or malformed payloads.
+  - Rejects with a descriptive `Error` on non-JSON `2xx` responses, non-`503` error statuses (including the HTTP status code, e.g., `500`), non-JSON `503` responses, or malformed payloads.
 - **UI (`HealthPanel`):**
-  - Renders a `"Service Health"` landmark with loading text (`"Checking service health..."`) while a request is in flight.
-  - Displays human-readable status labels (`"Healthy"`, `"Degraded"`, `"Down"` with `data-health-state`), `checkedAt`, and every check's `name`, `state`, and optional `detail`.
+  - Renders an accessible `role="region"` landmark named `"Service Health"` (e.g., `<section aria-label="Service Health">`) with loading text (`"Checking service health..."`) while a request is in flight.
+  - Displays human-readable status labels (`"Healthy"`, `"Degraded"`, `"Down"`) on elements carrying `data-health-state` set to the corresponding `HealthState` (`"ok"`, `"degraded"`, or `"down"`) for **both** the overall status and every individual check's state, along with `checkedAt` and every check's `name` and optional `detail`.
   - Displays the client-side fetch or validation `Error.message` (falling back to `"Failed to load health status"` for non-`Error` throws) inside `role="alert"` on request or validation errors.
-  - Cancels in-flight requests on unmount and ignores abort rejections without triggering post-unmount state updates or console warnings.
+  - Cancels in-flight requests on unmount and ignores abort rejections and late post-unmount settlements without triggering state updates or console warnings.
 
 ## Target SLOs
 
@@ -79,7 +81,8 @@ The `health` vertical slice defines the reference public contract for reporting 
 
 ## Cloning or Removing
 
-Copy the three slice directories (`packages/domain/src/<name>`, `apps/api/src/modules/<name>`, `apps/web/src/features/<name>`), author a matching `wiki/modules/<name>.md` (and link it from [Modules Index](./index.md)), and bind `x-blueprint-seams` and `x-blueprint-oracles`. See the end-to-end flow in [Service Health Check](../journeys/health-check.md) and core terms in [Ubiquitous Glossary](../glossary.md#healthstatus).
+Copy the three slice directories (`packages/domain/src/<name>`, `apps/api/src/modules/<name>`, `apps/web/src/features/<name>`), add holdout oracles under `contracts/<name>/`, author a matching `wiki/modules/<name>.md` (linked from [Modules Index](./index.md)), and bind `x-blueprint-seams` and `x-blueprint-oracles`. See the end-to-end flow in [Service Health Check](../journeys/health-check.md) and core terms in [Ubiquitous Glossary](../glossary.md#healthstatus).
 
 [^adr-001]: ADR 001: Fallow Boundaries, zod/mini, and In-Process Contract Tests
 [^adr-002]: ADR 002: OKF v0.3 Living Spec and Layer Separation
+[^adr-003]: ADR 003: Holdout Contract Oracles and Durable Layer 2 Seams

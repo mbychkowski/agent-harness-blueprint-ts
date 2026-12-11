@@ -5,11 +5,27 @@ import {
   HEALTH_ENDPOINT,
   parseHealthStatus,
   type ServiceCheck,
-} from "./index.ts";
+} from "../../packages/domain/src/health/index.ts";
 
 const CHECKED_AT = "2026-12-09T12:00:00.000Z";
 
-describe("health-status", () => {
+function expectPlainTextError(fn: () => unknown): Error {
+  let caught: unknown;
+  try {
+    fn();
+  } catch (error) {
+    caught = error;
+  }
+
+  expect(caught).toBeInstanceOf(Error);
+  const err = caught as Error;
+  expect(err.message.trim().length).toBeGreaterThan(0);
+  expect(err.message).not.toMatch(/^\s*[[{]/);
+  expect(err.message).not.toContain('"code"');
+  return err;
+}
+
+describe("health domain contract (public seam)", () => {
   it("exports the canonical health endpoint path", () => {
     expect(HEALTH_ENDPOINT).toBe("/api/health");
   });
@@ -20,6 +36,11 @@ describe("health-status", () => {
       checkedAt: CHECKED_AT,
       checks: [],
     });
+
+    const okChecks: ServiceCheck[] = [
+      { name: "api", state: "ok", detail: "ready" },
+    ];
+    expect(aggregateHealthReport(okChecks, CHECKED_AT).status).toBe("ok");
 
     const degradedChecks: ServiceCheck[] = [
       { name: "runtime", state: "ok" },
@@ -36,10 +57,22 @@ describe("health-status", () => {
     expect(aggregateHealthReport(downChecks, CHECKED_AT).status).toBe("down");
   });
 
-  it("rejects non-ISO checkedAt timestamps in aggregateHealthReport", () => {
-    expect(() =>
+  it("defensively copies checks so caller mutation cannot alter the report", () => {
+    const inputChecks: ServiceCheck[] = [{ name: "api", state: "ok" }];
+    const report = aggregateHealthReport(inputChecks, CHECKED_AT);
+
+    inputChecks.push({ name: "database", state: "down" });
+
+    expect(report.checks).toEqual([{ name: "api", state: "ok" }]);
+  });
+
+  it("rejects invalid checkedAt timestamps in aggregateHealthReport", () => {
+    expectPlainTextError(() =>
       aggregateHealthReport([{ name: "api", state: "ok" }], "not-a-timestamp"),
-    ).toThrow(/Invalid HealthStatus checkedAt timestamp/);
+    );
+    expectPlainTextError(() =>
+      aggregateHealthReport([{ name: "api", state: "ok" }], ""),
+    );
   });
 
   describe("parseHealthStatus", () => {
@@ -64,41 +97,26 @@ describe("health-status", () => {
       });
     });
 
-    it("enforces exactOptionalPropertyTypes for check detail", () => {
-      expect(() =>
+    it("rejects explicit undefined check detail values", () => {
+      expectPlainTextError(() =>
         parseHealthStatus({
           status: "ok",
           checkedAt: CHECKED_AT,
           checks: [{ name: "runtime", state: "ok", detail: undefined }],
         }),
-      ).toThrow(/Invalid HealthStatus payload: checks\.0\.detail:/);
+      );
     });
 
-    it("rejects invalid timestamps, empty names, and unknown states with clean errors", () => {
-      expect(() =>
+    it("rejects invalid states, timestamps, empty names, and non-object inputs with plain-text errors", () => {
+      expectPlainTextError(() =>
         parseHealthStatus({
           status: "healthy",
           checkedAt: "not-a-timestamp",
           checks: [{ name: "", state: "broken" }],
         }),
-      ).toThrow(
-        /Invalid HealthStatus payload:.*status:.*checkedAt:.*checks\.0\.name:.*checks\.0\.state:/,
       );
-    });
-
-    it("uses payload path fallback for non-object inputs without raw Zod JSON", () => {
-      let caught: unknown;
-      try {
-        parseHealthStatus("not-an-object");
-      } catch (error) {
-        caught = error;
-      }
-
-      expect(caught).toBeInstanceOf(Error);
-      const message = (caught as Error).message;
-      expect(message).toMatch(/^Invalid HealthStatus payload: payload: /);
-      expect(message).not.toContain('"code"');
-      expect(message).not.toContain("[{");
+      expectPlainTextError(() => parseHealthStatus("not-an-object"));
+      expectPlainTextError(() => parseHealthStatus(null));
     });
   });
 });

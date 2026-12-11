@@ -91,8 +91,17 @@ describe("createHttpHealthApiClient", () => {
     );
 
     const client = createHttpHealthApiClient("", fetchMock);
-    await expect(client.fetchHealth()).rejects.toThrow(
-      /^Invalid HealthStatus payload: /,
-    );
+    let caught: unknown;
+    try {
+      await client.fetchHealth();
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(caught).toBeInstanceOf(Error);
+    const message = (caught as Error).message;
+    expect(message.trim().length).toBeGreaterThan(0);
+    expect(message).not.toMatch(/^\s*[[{]/);
+    expect(message).not.toContain('"code"');
   });
 });
