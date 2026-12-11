@@ -1,4 +1,5 @@
 import type { HealthStatus } from "@blueprint/domain";
+
 import type { Clock } from "../../adapters/clock.ts";
 import {
   evaluateHealth,

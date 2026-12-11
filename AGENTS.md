@@ -32,5 +32,6 @@ This repository uses a structured `wiki/` knowledge base, repo-owned skills in `
 
 ## 4. Verification Gates
 
+- Auto-fix formatting and Biome import/package.json ordering: `pnpm lint:fix` (`biome check --write .`).
 - Fast local loop: `pnpm verify` (Biome, `tsc -b --emitDeclarationOnly` + `tsconfig.tools.json`, `dependency-cruiser`, `fallow`, Vitest, `wiki:lint`).
 - Full pre-merge / CI gate: `pnpm verify:ci` (adds strict module-to-wiki coverage and full production build).

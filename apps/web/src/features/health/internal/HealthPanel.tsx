@@ -1,5 +1,7 @@
-import type { HealthStatus } from "@blueprint/domain";
 import { useEffect, useState } from "react";
+
+import type { HealthStatus } from "@blueprint/domain";
+
 import type { HealthApiClient } from "../../../api/client.ts";
 import { StatusBadge } from "./StatusBadge.tsx";
 

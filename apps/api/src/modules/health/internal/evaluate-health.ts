@@ -3,6 +3,7 @@ import {
   type HealthStatus,
   type ServiceCheck,
 } from "@blueprint/domain";
+
 import type { Clock } from "../../../adapters/clock.ts";
 
 export type HealthProbe = () => ServiceCheck | Promise<ServiceCheck>;

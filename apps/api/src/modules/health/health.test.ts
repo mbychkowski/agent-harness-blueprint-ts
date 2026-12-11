@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+
 import { createFakeClock } from "../../adapters/clock.ts";
 import { createHealthModule } from "./index.ts";
 
