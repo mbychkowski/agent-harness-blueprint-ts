@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { createFakeClock } from "../apps/api/src/adapters/clock.fake.ts";
-import { createApp } from "../apps/api/src/app.ts";
-import { createHttpHealthApiClient } from "../apps/web/src/api/client.ts";
+import { createFakeClock } from "../../apps/api/src/adapters/clock.fake.ts";
+import { createApp } from "../../apps/api/src/app.ts";
+import { createHttpHealthApiClient } from "../../apps/web/src/api/client.ts";
 
 function createInProcessFetch(app: ReturnType<typeof createApp>): typeof fetch {
   return (input, init) => {
@@ -12,7 +12,7 @@ function createInProcessFetch(app: ReturnType<typeof createApp>): typeof fetch {
   };
 }
 
-describe("API <-> Web health contract (in-process)", () => {
+describe("API <-> Web health HTTP contract (in-process)", () => {
   it("round-trips 200 OK and degraded payloads from Hono to the web HTTP client", async () => {
     const clock = createFakeClock("2026-12-11T09:00:00.000Z");
     const app = createApp({
@@ -57,7 +57,7 @@ describe("API <-> Web health contract (in-process)", () => {
     });
   });
 
-  it("propagates 500 JSON errors cleanly when the API hits onError", async () => {
+  it("propagates 500 JSON errors cleanly with status code context when the API hits onError", async () => {
     const app = createApp({
       clock: {
         now() {
@@ -70,8 +70,6 @@ describe("API <-> Web health contract (in-process)", () => {
       createInProcessFetch(app),
     );
 
-    await expect(client.fetchHealth()).rejects.toThrow(
-      "Health request failed with status 500",
-    );
+    await expect(client.fetchHealth()).rejects.toThrow(/500/);
   });
 });

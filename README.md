@@ -10,10 +10,10 @@ Coding agents generate code quickly, but silently drift away from architectural 
 |---|---|---|---|
 | **Layer 1: Living Spec** | `wiki/` | Self-contained **OKF v0.3** knowledge bundle: ubiquitous glossary, ADRs, pure public module contracts, end-to-end user journeys, and target SLOs. Never references `internal/`. | `wiki-lint.ts` (`pnpm wiki:lint:strict`), `x-blueprint-*` bindings |
 | **Layer 2: Hard Contracts** | `packages/domain`, `**/index.ts`, `.fallowrc.json` | Narrow public module seams, shared `zod/mini` wire schemas & endpoint constants, explicit adapter ports, and strict Web ↔ API decoupling. | `fallow architecture`, `tsc`, `tsconfig.build.json` |
-| **Layer 3: Deterministic Oracles** | `contracts/`, `*.test.ts(x)`, CI | In-process Web ↔ API HTTP contract tests, domain purity invariants, console-hygiene enforcement, type-aware linting, and production dead-code checks. | Vitest, Biome v2, `fallow dead-code --production`, `pnpm verify:ci` |
+| **Layer 3: Deterministic Oracles** | `contracts/`, `pnpm verify:ci` | Isolated, seam-only holdout behavioral suites under `contracts/` (mechanically blocked from importing `internal/`), full-stack in-process journeys, domain purity invariants, console hygiene, and dead-code checks. | Vitest (`pnpm test:contracts`), Biome v2, `fallow`, `pnpm verify:ci` |
 | **Disposable Implementation** | `**/internal/**` | Private module logic hidden behind `index.ts`. Freely refactorable — and architected to be blindly regenerable from Layers 1–3. | Hidden from cross-slice production imports & Layer 1 specs |
 
-A runnable, copyable, and deletable **`health` vertical slice** (`wiki/modules/health.md` + `wiki/journeys/health-check.md` → `domain` / `api` / `web` seams → `contracts/health.contract.test.ts`) proves the full loop out of the box.
+A runnable, copyable, and deletable **`health` vertical slice** (`wiki/modules/health.md` + `wiki/journeys/health-check.md` → `domain` / `api` / `web` seams → `contracts/health/`) proves the full loop out of the box.
 
 ---
 
@@ -66,7 +66,7 @@ Open the repo in your coding agent and run `/bootstrap-agent-blueprint` ([SKILL.
 ## Evolution Roadmap
 
 - **Stage 1 (Shipped):** 3-layer separation, conformant OKF v0.3 `wiki/` bundle with `wiki/journeys/`, `x-blueprint-*` Layer 2/3 contract bindings, and strict `internal/` isolation.
-- **Stage 2 (Planned):** Single-slice blind regeneration acid test on `health` against holdout seam-only `contracts/`.
+- **Stage 2 (Shipped):** Seam-only holdout contract oracles under `contracts/health/` (zero `internal/` imports enforced by `.fallowrc.json`), durable Layer 2 seams, isolated `@types`, and tamper-evident blind-regeneration harness (`scripts/blind-regen.ts`).
 - **Stage 3 (Planned):** Fenced platform `kernel/` + Layer 2/3 telemetry contract verified with an in-memory `telemetry.fake.ts` adapter.
 - **Stage 4 (Planned):** Closed outer loop — production trace harvester feeding deterministic `contracts/` replay cases + OKF `Attested Computation` SLO observer opening spec-only PRs.
 

@@ -171,6 +171,24 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@types/react':
+      specifier: ^19.1.8
+      version: 19.3.3
+    '@types/react-dom':
+      specifier: ^19.1.6
+      version: 19.3.0
+    '@vitejs/plugin-react':
+      specifier: ^4.6.0
+      version: 4.7.0
+    react:
+      specifier: ^19.1.0
+      version: 19.3.1
+    react-dom:
+      specifier: ^19.1.0
+      version: 19.3.1
+
 importers:
 
   .:
@@ -178,14 +196,26 @@ importers:
       '@biomejs/biome':
         specifier: ^2.6.10
         version: 2.6.10
+      '@testing-library/jest-dom':
+        specifier: ^6.6.3
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: ^16.3.0
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@total-typescript/ts-reset':
         specifier: ^0.6.1
         version: 0.6.1
       '@types/node':
         specifier: ^22.15.0
         version: 22.20.7
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
-        specifier: ^4.6.0
+        specifier: 'catalog:'
         version: 4.7.0(supports-color@8.1.1)(vite@7.3.8(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))
       concurrently:
         specifier: ^9.1.2
@@ -199,6 +229,12 @@ importers:
       lefthook:
         specifier: ^1.11.15
         version: 1.13.6
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ^5.8.3
         version: 5.9.3
@@ -230,26 +266,20 @@ importers:
         specifier: workspace:*
         version: link:../../packages/domain
       react:
-        specifier: ^19.1.0
+        specifier: 'catalog:'
         version: 19.3.1
       react-dom:
-        specifier: ^19.1.0
+        specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@testing-library/jest-dom':
-        specifier: ^6.6.3
-        version: 6.9.1
-      '@testing-library/react':
-        specifier: ^16.3.0
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/react':
-        specifier: ^19.1.8
+        specifier: 'catalog:'
         version: 19.3.3
       '@types/react-dom':
-        specifier: ^19.1.6
+        specifier: 'catalog:'
         version: 19.3.0(@types/react@19.3.3)
       '@vitejs/plugin-react':
-        specifier: ^4.6.0
+        specifier: 'catalog:'
         version: 4.7.0(supports-color@8.1.1)(vite@6.4.6(@types/node@22.20.7)(tsx@4.23.15)(yaml@2.9.1))
       vite:
         specifier: ^6.3.5

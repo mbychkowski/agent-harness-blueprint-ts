@@ -4,9 +4,9 @@ title: Service Health Check
 description: Operator opens the web application to verify live service health across all registered backend probes.
 tags: [health, observability, slo]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T15:45:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T16:55:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T15:45:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T16:55:00Z" }
 sources:
   - id: health-module
     resource: /modules/health.md
@@ -17,8 +17,8 @@ x-blueprint-seams:
   - apps/web/src/api/client.ts
   - apps/web/src/features/health/index.ts
 x-blueprint-oracles:
-  - contracts/health.contract.test.ts
-  - apps/web/src/features/health/health.test.tsx
+  - contracts/health/health-http.contract.test.ts
+  - contracts/health/health-journey.contract.test.tsx
 ---
 
 # Service Health Check

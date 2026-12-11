@@ -1408,6 +1408,24 @@ function checkStrictCoverage(
         `wiki/${parsedDoc.relPosix}: stable User Journey requires at least one x-blueprint-oracles entry`,
       );
     }
+
+    if (
+      (section === "modules" ||
+        section === "journeys" ||
+        parsedDoc.conceptType === "Module Spec" ||
+        parsedDoc.conceptType === "User Journey") &&
+      parsedDoc.effectiveStatus !== "deprecated" &&
+      parsedDoc.frontmatter &&
+      Array.isArray(parsedDoc.frontmatter["x-blueprint-oracles"])
+    ) {
+      for (const entry of parsedDoc.frontmatter["x-blueprint-oracles"]) {
+        if (isNonEmptyString(entry) && !entry.startsWith("contracts/")) {
+          errors.push(
+            `wiki/${parsedDoc.relPosix}: x-blueprint-oracles entry '${entry}' on Module Spec / User Journey must live under 'contracts/'`,
+          );
+        }
+      }
+    }
   }
 
   // Rule 24: Recursive section indexes (supports inline + ref links, excludes images)

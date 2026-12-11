@@ -3,11 +3,13 @@
   "minimumVersion": "3.56.0",
   "supportEntry": [
     ".agents/skills/wiki-author/scripts/wiki-lint.ts",
+    "scripts/blind-regen.ts",
+    "scripts/**/*.test.ts",
     "vitest.config.ts",
     "vitest.setup.ts",
+    "contracts/web-test-setup.ts",
     "apps/web/vite.config.ts",
-    "apps/web/src/test-setup.ts",
-    "contracts/**/*.test.ts",
+    "contracts/**/*.test.{ts,tsx}",
     "**/*.test.{ts,tsx}",
     "**/*.fake.ts",
     "**/reset.d.ts"
@@ -30,13 +32,17 @@
   "boundaries": {
     "zones": [
       {
+        "name": "contracts",
+        "patterns": ["contracts/**/*.{ts,tsx}"]
+      },
+      {
         "name": "tests",
         "patterns": [
-          "contracts/**/*.test.ts",
-          "**/*.test.{ts,tsx}",
+          "packages/**/*.test.ts",
+          "apps/**/*.test.{ts,tsx}",
           "**/*.fake.ts",
-          "**/test-setup.ts",
-          "vitest.setup.ts"
+          "vitest.setup.ts",
+          "vitest.setup.test.ts"
         ]
       },
       {
@@ -93,6 +99,19 @@
         "allow": ["web-shell", "web-feature", "domain-root", "domain-slice"]
       },
       {
+        "from": "contracts",
+        "allow": [
+          "contracts",
+          "tests",
+          "domain-root",
+          "domain-slice",
+          "api-shell",
+          "api-module",
+          "web-shell",
+          "web-feature"
+        ]
+      },
+      {
         "from": "tests",
         "allow": [
           "tests",
@@ -112,13 +131,14 @@
         "vitest.config.ts",
         "apps/web/vite.config.ts",
         ".agents/**",
+        "scripts/**",
         "**/reset.d.ts"
       ]
     }
   },
   "overrides": [
     {
-      "files": ["**/*.test.{ts,tsx}"],
+      "files": ["{packages,apps}/**/*.test.{ts,tsx}"],
       "rules": {
         "boundary-violation": "off"
       }

@@ -886,4 +886,59 @@ describe("wiki-lint (OKF v0.3)", () => {
       "wiki/journeys/billing/index.md: missing link to './checkout.md'",
     );
   });
+
+  it("enforces contracts/ prefix on x-blueprint-oracles for Module Spec and User Journey in strict mode while allowing tool oracles on ADRs", () => {
+    const root = createFixture({
+      "packages/domain/src/health/index.ts": "export {};\n",
+      "apps/web/src/features/health/health.test.tsx": "export {};\n",
+      "contracts/health.contract.test.ts": "export {};\n",
+      "scripts/tool.test.ts": "export {};\n",
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/modules/index.md": "# Modules\n\n- [Health](./health.md)\n",
+      "wiki/modules/health.md": [
+        "---",
+        "type: Module Spec",
+        "title: Health",
+        "description: Binds co-located test outside contracts/.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "process:verify-ci", at: "2026-12-11T10:00:00Z" }',
+        "x-blueprint-seams:",
+        "  - packages/domain/src/health/index.ts",
+        "x-blueprint-oracles:",
+        "  - apps/web/src/features/health/health.test.tsx",
+        "---",
+        "",
+        "# Health",
+        "",
+        "Public contract.",
+      ].join("\n"),
+      "wiki/adr/index.md": "# ADRs\n\n- [001](./001-tool.md)\n",
+      "wiki/adr/001-tool.md": [
+        "---",
+        "type: ADR",
+        "title: 001 Tooling",
+        "description: ADR binding tool test outside contracts/.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "process:verify-ci", at: "2026-12-11T10:00:00Z" }',
+        "x-blueprint-oracles:",
+        "  - scripts/tool.test.ts",
+        "---",
+        "",
+        "# 001 Tooling",
+        "",
+        "Decision.",
+      ].join("\n"),
+    });
+
+    const strict = lintWiki(root, { strict: true });
+    expect(strict.errors).toContain(
+      "wiki/modules/health.md: x-blueprint-oracles entry 'apps/web/src/features/health/health.test.tsx' on Module Spec / User Journey must live under 'contracts/'",
+    );
+    expect(
+      strict.errors.some((e) => e.startsWith("wiki/adr/001-tool.md:")),
+    ).toBe(false);
+  });
 });

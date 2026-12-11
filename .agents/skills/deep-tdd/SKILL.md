@@ -13,7 +13,7 @@ Design **deep modules** (substantial behavior behind a small `index.ts` interfac
 
 - **Depth is leverage at the interface:** A module is deep when callers (and tests) gain high capability while learning few entry points, simple parameters, and clear invariants/error modes. Avoid shallow pass-through wrappers.
 - **The deletion test:** Imagine deleting the module. If complexity disappears, it was a pass-through; if complexity duplicates across callers, it earns its keep.
-- **Seam placement:** Place the public seam at `index.ts` and keep helpers inside `internal/`. Don't introduce an adapter port unless at least two concrete adapters exist (typically production + test fake).
+- **Seam placement:** Place the durable public seam (`index.ts` owning public types, constants, and callable signatures) at the slice root and keep disposable implementation helpers inside `internal/` under distinct internal export names (avoiding `fallow` duplicate-export or cycle issues). Don't introduce an adapter port unless at least two concrete adapters exist (typically production + test fake).
 - **Testable interfaces by construction:**
   1. **Inject dependencies, don't instantiate them** (`createHealthModule({ clock, probes })`, not `new Date()` or `fetch()` buried inside).
   2. **Prefer pure computation returning results** over mutating inputs or hidden side effects (keep core rules in `packages/domain`).
@@ -44,7 +44,7 @@ When a new module seam is genuinely non-obvious, sketch 2–3 distinct candidate
 
 ## 3. Good Tests vs. Anti-Patterns
 
-- **Prefer testing through `index.ts`:** Default to testing observable behavior through the public `index.ts` seam (production imports across slices are enforced mechanically by `.fallowrc.json`). Only import a helper from `internal/` directly in a unit test when testing subtle edge cases of complex pure logic would otherwise obscure the test or force leaking private helpers onto `index.ts`.
+- **Put slice behavioral tests in `contracts/<slice>/`:** Vertical-slice behavioral oracles (domain, API module, HTTP transport, Web UI, and full-stack journeys) live under `contracts/<slice>/` and exercise public `index.ts` seams only — `.fallowrc.json` mechanically blocks `contracts/**` from importing `internal/`. Reserve co-located workspace tests (`packages/**/*.test.ts`, `apps/**/*.test.{ts,tsx}`) for durable shell/platform units (`env.test.ts`, `app.test.ts`, `client.test.ts`) or rare targeted unit tests on complex pure internal helpers when testing through `index.ts` would obscure edge cases.
 - **Fake at system boundaries only:** Use explicit in-memory adapter fakes (e.g. `createFakeClock()`, fake `HealthApiClient`) for time, randomness, network, DB, or filesystem—never mock your own internal collaborators.
 - **Avoid implementation-coupled tests:** Do not assert internal call counts/order, spy on private helpers, or bypass the interface to inspect internal state.
 - **Avoid tautological assertions:** Expected values must come from independent literals, worked examples, or the spec—never by recomputing the production formula in the test.

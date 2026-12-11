@@ -4,6 +4,10 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 const consoleSetupFile = path.resolve(import.meta.dirname, "vitest.setup.ts");
+const webContractSetupFile = path.resolve(
+  import.meta.dirname,
+  "contracts/web-test-setup.ts",
+);
 
 export default defineConfig({
   test: {
@@ -44,7 +48,7 @@ export default defineConfig({
           root: "./apps/web",
           include: ["src/**/*.test.{ts,tsx}"],
           environment: "jsdom",
-          setupFiles: [consoleSetupFile, "./src/test-setup.ts"],
+          setupFiles: [consoleSetupFile],
         },
       },
       {
@@ -65,12 +69,36 @@ export default defineConfig({
         },
       },
       {
+        plugins: [react()],
+        resolve: {
+          conditions: ["source", "module", "browser", "development|production"],
+        },
+        ssr: {
+          resolve: {
+            conditions: [
+              "source",
+              "module",
+              "browser",
+              "development|production",
+            ],
+          },
+        },
+        test: {
+          name: "contracts-web",
+          root: ".",
+          include: ["contracts/**/*.test.tsx"],
+          environment: "jsdom",
+          setupFiles: [consoleSetupFile, webContractSetupFile],
+        },
+      },
+      {
         test: {
           name: "tools",
           root: ".",
           include: [
             "vitest.setup.test.ts",
             ".agents/skills/wiki-author/scripts/**/*.test.ts",
+            "scripts/**/*.test.ts",
           ],
           environment: "node",
           setupFiles: [consoleSetupFile],

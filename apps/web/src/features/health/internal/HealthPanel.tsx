@@ -13,7 +13,7 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
-export function HealthPanel({ client }: HealthPanelProps) {
+export function HealthPanelView({ client }: HealthPanelProps) {
   const [report, setReport] = useState<HealthStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 

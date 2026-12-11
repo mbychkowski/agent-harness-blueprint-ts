@@ -6,7 +6,7 @@ import {
 
 import type { Clock } from "../../../adapters/clock.ts";
 
-export type HealthProbe = () => ServiceCheck | Promise<ServiceCheck>;
+type HealthProbe = () => ServiceCheck | Promise<ServiceCheck>;
 
 const DEFAULT_PROBE_TIMEOUT_MS = 5_000;
 

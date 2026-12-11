@@ -23,7 +23,7 @@ Use before promoting a draft spec to `wiki/designs/<slug>.md`. Spawn a fresh rea
 Audit criteria:
 1. **Unambiguous seams & contracts:** Public `index.ts` seams, transport contracts, invariants, failure modes, and `x-blueprint-*` bindings are explicit and free of hidden cross-module coupling or `internal/` implementation leaks.
 2. **OKF v0.3, Glossary & ADR alignment:** Terminology matches `wiki/glossary.md`, proposed design complies with OKF v0.3 bundle rules (self-contained links, no frontmatter on subdirectory `index.md`, honest trust metadata), and does not conflict with `wiki/adr/*.md`.
-3. **Seam-level testability:** Acceptance criteria can be verified primarily through public `index.ts` seams and `contracts/` oracles using explicit adapter fakes (permitting targeted unit tests on complex pure internal helpers only when testing through `index.ts` would obscure edge cases, per `AGENTS.md` and `ADR 001`).
+3. **Seam-level testability:** Acceptance criteria can be verified through seam-only holdout oracles under `contracts/` using explicit adapter fakes with zero `internal/` imports (per `ADR 003`), reserving co-located workspace tests for durable shell/platform units or rare complex pure-helper edge cases (per `AGENTS.md` and `ADR 001`).
 
 Output: prioritized blocking gaps and concrete spec edits.
 
@@ -39,7 +39,7 @@ Use after implementation and before the final `wiki-author` sync. Spawn a fresh 
 
 Audit criteria:
 1. **Spec drift:** Missing acceptance criteria, behavioral or contract drift from `wiki/designs/<slug>.md`, or silent scope creep.
-2. **Boundary & test anti-patterns:** Impure domain logic, leaked internals, Layer 1 `internal/` references or implementation leaks in `wiki/modules/` or `wiki/journeys/`, tautological assertions, or implementation-coupled tests beyond what static `fallow architecture` and `wiki-lint.ts` catch.
+2. **Boundary & test anti-patterns:** Impure domain logic, leaked internals, Layer 1 `internal/` references or implementation leaks in `wiki/modules/` or `wiki/journeys/`, brittle un-specced error-string assertions in `contracts/`, tautological assertions, or implementation-coupled tests beyond what static `fallow architecture` and `wiki-lint.ts` catch.
 3. **OKF v0.3 & wiki sync completeness:** Missing `wiki/` updates (`glossary.md`, `modules/`, `journeys/`, `adr/`, `index.md`), fabricated `human:` verification entries, stale `x-blueprint-*` bindings, and any issues reported by `pnpm wiki:lint:strict`.
 
 Output: crisp pass/fail audit with exact `file:line` citations and required follow-ups.

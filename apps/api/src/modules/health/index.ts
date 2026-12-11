@@ -1,12 +1,9 @@
-import type { HealthStatus } from "@blueprint/domain";
+import type { HealthStatus, ServiceCheck } from "@blueprint/domain";
 
 import type { Clock } from "../../adapters/clock.ts";
-import {
-  evaluateHealth,
-  type HealthProbe,
-} from "./internal/evaluate-health.ts";
+import { evaluateHealth } from "./internal/evaluate-health.ts";
 
-export type { HealthProbe };
+export type HealthProbe = () => ServiceCheck | Promise<ServiceCheck>;
 
 interface HealthModuleDependencies {
   readonly clock: Clock;

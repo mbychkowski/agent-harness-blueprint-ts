@@ -3,7 +3,7 @@
 This repository uses a 3-layer agentic architecture:
 - **Layer 1 (Living Spec):** `wiki/` as a conformant **OKF v0.3** knowledge bundle (intent, ubiquitous vocabulary, ADRs, public module contracts, user journeys, and SLOs).
 - **Layer 2 (Hard Contracts & State):** Durable public seams (`index.ts`), `@blueprint/domain` schemas/constants, public adapter interfaces, and `.fallowrc.json` boundaries.
-- **Layer 3 (Deterministic Oracles):** `contracts/`, seam test suites, and mechanical verification (`pnpm verify:ci`).
+- **Layer 3 (Deterministic Oracles):** Isolated, seam-only holdout behavioral suites under `contracts/` (mechanically blocked from importing `internal/`) plus `pnpm verify:ci`.
 - **Disposable Implementation:** Private files inside `internal/` (Layer 1 MUST NOT link to or depend on `internal/` layout).
 
 ## 1. Architecture & Testing Invariants
@@ -11,7 +11,7 @@ This repository uses a 3-layer agentic architecture:
 - **Deep Module Seams:** Expose a narrow public entrypoint in `index.ts` and hide private implementation files inside `internal/`. Production imports across slices or from outside a slice must go through `index.ts` only.
 - **Pure Domain Package:** Keep `packages/domain` pure TypeScript with zero `node:`, `apps/`, or arbitrary runtime npm imports (only `zod` / `zod/mini` is allowlisted for shared runtime schemas per ADR 001).
 - **Strict Web-to-API Decoupling:** Never import `apps/api` from `apps/web` or vice versa in production code. Share transport schemas and endpoint constants via `@blueprint/domain`, and verify HTTP alignment in `contracts/`.
-- **Seam-Level Testing:** Prefer testing public `index.ts` seams using explicit adapter fakes (`*.fake.ts`, excluded from production builds). Production code may never import tests or fakes; targeted unit tests on complex pure internal helpers are permitted when testing through `index.ts` would obscure edge cases.
+- **Seam-Level Testing & Holdout Oracles (ADR 003):** Place vertical-slice behavioral tests under `contracts/<slice>/` exercising public `index.ts` seams using explicit adapter fakes (`*.fake.ts`, excluded from production builds). `.fallowrc.json` mechanically blocks `contracts/**` from importing `internal/`. Reserve co-located workspace tests (`packages/**/*.test.ts`, `apps/**/*.test.{ts,tsx}`) for durable shell/platform units or rare targeted pure internal helper tests when testing through `index.ts` would obscure edge cases. Production code may never import tests or fakes.
 - **Mechanical Enforcement:** Boundary, cycle, ESM extension, dead-code, purity, OKF bundle conformance, and clean-build rules are enforced by Biome, `.fallowrc.json` (`fallow architecture` + `fallow dead-code --production`), `contracts/`, `wiki-lint.ts`, and `pnpm verify:ci`.
 
 ## 2. Knowledge Base (`wiki/` — OKF v0.3 Living Spec)
@@ -40,5 +40,6 @@ This repository uses a 3-layer agentic architecture:
 ## 4. Verification Gates
 
 - Auto-fix formatting and Biome import/package.json ordering: `pnpm lint:fix` (`biome check --write .`).
+- Holdout contract oracles only: `pnpm test:contracts` (`vitest run --project contracts --project contracts-web`).
 - Fast local loop: `pnpm verify` (Biome, read-only `typecheck`, `fallow architecture`, `fallow dead-code --production`, Vitest, `wiki:lint`).
 - Full pre-merge / CI gate: `pnpm verify:ci` (adds strict OKF/module/journey/index wiki coverage and clean production build).
