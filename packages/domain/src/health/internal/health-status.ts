@@ -14,9 +14,7 @@ export interface HealthStatus {
 
 export type HealthReport = HealthStatus;
 
-export function aggregateHealthState(
-  checks: readonly ServiceCheck[],
-): HealthState {
+function aggregateHealthState(checks: readonly ServiceCheck[]): HealthState {
   if (checks.some((check) => check.state === "down")) {
     return "down";
   }

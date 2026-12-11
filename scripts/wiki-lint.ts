@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -7,6 +7,11 @@ import { parseDocument } from "yaml";
 export interface LintWikiOptions {
   rootDir: string;
   strict?: boolean;
+}
+
+export interface LintResult {
+  readonly errors: string[];
+  readonly warnings: string[];
 }
 
 const ALLOWED_TYPES = new Set([
@@ -29,11 +34,17 @@ const BANNED_FILENAMES = new Set([
 const SKIP_DIRS = new Set([".git", "node_modules", ".egm", "dist", "coverage"]);
 
 const ACTOR_RE = /^([^\s/:]+\/\S+|[A-Za-z][A-Za-z0-9+.-]*:\S+)$/;
-const RFC3339_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const RFC3339_UTC_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z$/;
 const LOG_DATE_HEADING_RE = /^##\s+(.+?)\s*$/;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const EXTERNAL_SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+const REF_LINK_DEF_RE = /^[ \t]{0,3}\[[^\]]+\]:[ \t]*\S/m;
+const INLINE_CODE_SPAN_RE =
+  /(?<!`)(`+)(?!`)(?:(?!\r?\n[ \t]*\r?\n)[\s\S])*?(?<!`)\1(?!`)/g;
+const ADR_PATH_RE = /^adr\/\d{3}-[a-z0-9-]+\.md$/;
+const MODULE_PATH_RE = /^modules\/([^/]+)\.md$/;
+const DESIGN_PATH_RE = /^designs\/[^/]+\.md$/;
 
 function toPosix(p: string): string {
   return p.split(path.sep).join("/");
@@ -51,6 +62,16 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
+function isRegularFile(targetPath: string): boolean {
+  return lstatSync(targetPath, { throwIfNoEntry: false })?.isFile() === true;
+}
+
+function isRealDirectory(targetPath: string): boolean {
+  return (
+    lstatSync(targetPath, { throwIfNoEntry: false })?.isDirectory() === true
+  );
+}
+
 function isValidIsoDate(dateStr: string): boolean {
   const match = ISO_DATE_RE.exec(dateStr);
   if (!match) return false;
@@ -66,9 +87,31 @@ function isValidIsoDate(dateStr: string): boolean {
 }
 
 function isValidRfc3339(value: unknown): boolean {
-  if (typeof value !== "string" || !RFC3339_RE.test(value)) return false;
-  const datePart = value.slice(0, 10);
-  if (!isValidIsoDate(datePart)) return false;
+  if (typeof value !== "string") return false;
+  const match = RFC3339_UTC_RE.exec(value);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+
+  if (month < 1 || month > 12) return false;
+  if (hour < 0 || hour > 23) return false;
+  if (minute < 0 || minute > 59) return false;
+  if (second < 0 || second > 59) return false;
+
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  if (
+    utc.getUTCFullYear() !== year ||
+    utc.getUTCMonth() !== month - 1 ||
+    utc.getUTCDate() !== day
+  ) {
+    return false;
+  }
+
   return !Number.isNaN(Date.parse(value));
 }
 
@@ -146,25 +189,30 @@ function stripCodeFromMarkdown(body: string): string {
   let fenceLen = 0;
 
   for (const line of lines) {
-    const trimmed = line.trimStart();
     if (fenceChar === null) {
-      const openMatch = /^(`{3,}|~{3,})/.exec(trimmed);
-      if (openMatch?.[1]) {
-        fenceChar = openMatch[1][0] as "`" | "~";
-        fenceLen = openMatch[1].length;
-        continue;
+      const openMatch = /^( {0,3})(`{3,}|~{3,})(.*)$/.exec(line);
+      if (openMatch?.[2]) {
+        const candidateChar = openMatch[2][0] as "`" | "~";
+        const infoString = openMatch[3] ?? "";
+        if (candidateChar !== "`" || !infoString.includes("`")) {
+          fenceChar = candidateChar;
+          fenceLen = openMatch[2].length;
+          kept.push("");
+          continue;
+        }
       }
-      kept.push(line.replace(/`[^`]*`/g, ""));
+      kept.push(line);
     } else {
-      const closeRe = new RegExp(`^${fenceChar}{${fenceLen},}\\s*$`);
-      if (closeRe.test(trimmed)) {
+      const closeRe = new RegExp(`^ {0,3}${fenceChar}{${fenceLen},}[ \\t]*$`);
+      if (closeRe.test(line)) {
         fenceChar = null;
         fenceLen = 0;
       }
+      kept.push("");
     }
   }
 
-  return kept.join("\n");
+  return kept.join("\n").replace(INLINE_CODE_SPAN_RE, "");
 }
 
 function isInsideDir(baseDir: string, targetPath: string): boolean {
@@ -178,9 +226,17 @@ function checkBodyLinks(
   filePath: string,
   body: string,
   errors: string[],
-): void {
+): Set<string> {
   const relPath = relToRoot(rootDir, filePath);
   const cleaned = stripCodeFromMarkdown(body);
+  const resolvedTargets = new Set<string>();
+
+  if (REF_LINK_DEF_RE.test(cleaned)) {
+    errors.push(
+      `Reference-style link definitions are not allowed in "${relPath}". Use inline links like [Title](./file.md).`,
+    );
+  }
+
   const linkRe = /(?<!!)\[[^\]]*\]\(([^)]+)\)/g;
 
   for (const match of cleaned.matchAll(linkRe)) {
@@ -201,13 +257,6 @@ function checkBodyLinks(
       continue;
     }
 
-    if (dest.startsWith("/")) {
-      errors.push(
-        `Use file-relative links instead of bundle-root "${dest}" in "${relPath}".`,
-      );
-      continue;
-    }
-
     const pathOnly = dest.split("#")[0]?.split("?")[0] ?? "";
     if (!pathOnly) continue;
 
@@ -221,7 +270,10 @@ function checkBodyLinks(
       continue;
     }
 
-    const resolved = path.resolve(path.dirname(filePath), decoded);
+    const resolved = decoded.startsWith("/")
+      ? path.resolve(wikiDir, decoded.slice(1))
+      : path.resolve(path.dirname(filePath), decoded);
+
     if (!isInsideDir(wikiDir, resolved)) {
       errors.push(
         `Link "${dest}" in "${relPath}" escapes the wiki/ root directory.`,
@@ -229,10 +281,17 @@ function checkBodyLinks(
       continue;
     }
 
-    if (!existsSync(resolved)) {
-      errors.push(`Broken link "${dest}" in "${relPath}" (target not found).`);
+    if (!isRegularFile(resolved)) {
+      errors.push(
+        `Broken link "${dest}" in "${relPath}" (target is not a regular file).`,
+      );
+      continue;
     }
+
+    resolvedTargets.add(resolved);
   }
+
+  return resolvedTargets;
 }
 
 function checkBannedPaths(
@@ -296,11 +355,18 @@ function checkRootIndex(
   rootDir: string,
   wikiDir: string,
   errors: string[],
-): void {
+): Set<string> | null {
   const rootIndexPath = path.join(wikiDir, "index.md");
-  if (!existsSync(rootIndexPath)) {
+  const stat = lstatSync(rootIndexPath, { throwIfNoEntry: false });
+  if (!stat) {
     errors.push('Missing required root index "wiki/index.md".');
-    return;
+    return null;
+  }
+  if (!stat.isFile()) {
+    if (!stat.isSymbolicLink()) {
+      errors.push('Root index "wiki/index.md" must be a regular file.');
+    }
+    return null;
   }
 
   const relPath = relToRoot(rootDir, rootIndexPath);
@@ -326,23 +392,36 @@ function checkRootIndex(
     }
   }
 
-  checkBodyLinks(rootDir, wikiDir, rootIndexPath, body, errors);
+  return checkBodyLinks(rootDir, wikiDir, rootIndexPath, body, errors);
 }
 
 function checkLogFile(
   rootDir: string,
   wikiDir: string,
-  filePath: string,
   errors: string[],
 ): void {
-  const relPath = relToRoot(rootDir, filePath);
-  const content = readFileSync(filePath, "utf-8");
+  const logPath = path.join(wikiDir, "log.md");
+  const stat = lstatSync(logPath, { throwIfNoEntry: false });
+  if (!stat) {
+    errors.push('Missing required root log "wiki/log.md".');
+    return;
+  }
+  if (!stat.isFile()) {
+    if (!stat.isSymbolicLink()) {
+      errors.push('Root log "wiki/log.md" must be a regular file.');
+    }
+    return;
+  }
+
+  const relPath = relToRoot(rootDir, logPath);
+  const content = readFileSync(logPath, "utf-8");
   const split = splitFrontmatter(content);
 
   if (split.hasFrontmatter) {
     errors.push(`"${relPath}" must stay strictly frontmatter-free.`);
   }
 
+  let headingCount = 0;
   let prevDate: string | null = null;
   const cleaned = stripCodeFromMarkdown(content);
   for (const line of cleaned.split(/\r?\n/)) {
@@ -355,6 +434,7 @@ function checkLogFile(
       );
       continue;
     }
+    headingCount++;
     if (prevDate !== null && heading >= prevDate) {
       errors.push(
         `Out-of-order or duplicate date heading "## ${heading}" after "## ${prevDate}" in "${relPath}" (must be newest-first).`,
@@ -363,24 +443,74 @@ function checkLogFile(
     prevDate = heading;
   }
 
-  checkBodyLinks(rootDir, wikiDir, filePath, content, errors);
+  if (headingCount === 0) {
+    errors.push(
+      `"${relPath}" must contain at least one "## YYYY-MM-DD" date heading.`,
+    );
+  }
+
+  checkBodyLinks(rootDir, wikiDir, logPath, content, errors);
+}
+
+function expectedConceptTypeForPath(relToWiki: string): string {
+  if (relToWiki === "glossary.md") return "glossary";
+  if (relToWiki.startsWith("adr/")) return "adr";
+  if (relToWiki.startsWith("modules/")) return "module";
+  if (relToWiki.startsWith("designs/")) return "design-spec";
+  return "domain-concept";
 }
 
 function checkConceptFile(
   rootDir: string,
   wikiDir: string,
   filePath: string,
+  moduleStatuses: Map<string, string | undefined>,
   errors: string[],
+  warnings: string[],
 ): void {
   const relPath = relToRoot(rootDir, filePath);
+  const relToWiki = toPosix(path.relative(wikiDir, filePath));
   const content = readFileSync(filePath, "utf-8");
   const { data, body } = parseFrontmatter(relPath, content, errors);
+
+  const expectedType = expectedConceptTypeForPath(relToWiki);
+  if (relToWiki.startsWith("adr/") && !ADR_PATH_RE.test(relToWiki)) {
+    errors.push(
+      `Invalid ADR filename "${relPath}" (expected "wiki/adr/NNN-slug.md" with 3-digit prefix).`,
+    );
+  } else if (
+    relToWiki.startsWith("modules/") &&
+    !MODULE_PATH_RE.test(relToWiki)
+  ) {
+    errors.push(
+      `Invalid module doc path "${relPath}" (expected "wiki/modules/<name>.md").`,
+    );
+  } else if (
+    relToWiki.startsWith("designs/") &&
+    !DESIGN_PATH_RE.test(relToWiki)
+  ) {
+    errors.push(
+      `Invalid design spec path "${relPath}" (expected "wiki/designs/<slug>.md").`,
+    );
+  }
+
+  const moduleMatch = MODULE_PATH_RE.exec(relToWiki);
+  if (moduleMatch?.[1]) {
+    moduleStatuses.set(
+      moduleMatch[1],
+      typeof data?.status === "string" ? data.status : undefined,
+    );
+  }
 
   if (data) {
     const conceptType = data.type;
     if (typeof conceptType !== "string" || !ALLOWED_TYPES.has(conceptType)) {
       errors.push(
         `Invalid or missing type "${String(conceptType ?? "<none>")}" in "${relPath}". Allowed types: ${[...ALLOWED_TYPES].join(", ")}.`,
+      );
+    } else if (conceptType !== expectedType) {
+      errors.push(
+        `Type "${conceptType}" does not match path "${relPath}" (expected type "${expectedType}").`,
       );
     }
 
@@ -392,16 +522,14 @@ function checkConceptFile(
       errors.push(`Missing or empty "description" in "${relPath}".`);
     }
 
-    if (data.tags !== undefined) {
-      if (
-        !Array.isArray(data.tags) ||
-        data.tags.length === 0 ||
-        !data.tags.every((tag) => isNonEmptyString(tag))
-      ) {
-        errors.push(
-          `"tags" in "${relPath}" must be a non-empty YAML list of strings.`,
-        );
-      }
+    if (
+      !Array.isArray(data.tags) ||
+      data.tags.length === 0 ||
+      !data.tags.every((tag) => isNonEmptyString(tag))
+    ) {
+      errors.push(
+        `"tags" in "${relPath}" must be a non-empty YAML list of strings.`,
+      );
     }
 
     const status = data.status;
@@ -418,7 +546,11 @@ function checkConceptFile(
     }
 
     if (data.superseded_by !== undefined) {
-      if (
+      if (status !== "deprecated") {
+        errors.push(
+          `"superseded_by" in "${relPath}" is only allowed when status is "deprecated".`,
+        );
+      } else if (
         !isNonEmptyString(data.superseded_by) ||
         !data.superseded_by.startsWith("/")
       ) {
@@ -431,9 +563,13 @@ function checkConceptFile(
           errors.push(
             `"superseded_by" target "${data.superseded_by}" in "${relPath}" escapes wiki/.`,
           );
-        } else if (!existsSync(targetPath)) {
+        } else if (targetPath === filePath) {
           errors.push(
-            `"superseded_by" target "${data.superseded_by}" in "${relPath}" does not exist.`,
+            `"superseded_by" in "${relPath}" cannot reference itself.`,
+          );
+        } else if (!isRegularFile(targetPath)) {
+          errors.push(
+            `"superseded_by" target "${data.superseded_by}" in "${relPath}" does not exist or is not a regular file.`,
           );
         }
       }
@@ -456,6 +592,38 @@ function checkConceptFile(
         }
       }
     }
+
+    if (
+      isPlainRecord(data.generated) &&
+      isValidRfc3339(data.generated.at) &&
+      Array.isArray(data.verified) &&
+      data.verified.length > 0
+    ) {
+      const generatedAt = data.generated.at as string;
+      const generatedMs = Date.parse(generatedAt);
+      let latestVerifiedMs = Number.NEGATIVE_INFINITY;
+      let latestVerifiedAt = "";
+
+      for (const entry of data.verified) {
+        if (isPlainRecord(entry) && isValidRfc3339(entry.at)) {
+          const verifiedAt = entry.at as string;
+          const verifiedMs = Date.parse(verifiedAt);
+          if (verifiedMs > latestVerifiedMs) {
+            latestVerifiedMs = verifiedMs;
+            latestVerifiedAt = verifiedAt;
+          }
+        }
+      }
+
+      if (
+        latestVerifiedMs !== Number.NEGATIVE_INFINITY &&
+        generatedMs > latestVerifiedMs
+      ) {
+        warnings.push(
+          `Stale verification in "${relPath}": generated.at (${generatedAt}) is newer than latest verified.at (${latestVerifiedAt}).`,
+        );
+      }
+    }
   }
 
   checkBodyLinks(rootDir, wikiDir, filePath, body, errors);
@@ -465,47 +633,110 @@ function walkWiki(
   rootDir: string,
   wikiDir: string,
   dir: string,
+  rootIndexTargets: Set<string> | null,
+  moduleStatuses: Map<string, string | undefined>,
   errors: string[],
+  warnings: string[],
 ): void {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) continue;
-    const fullPath = path.join(dir, entry.name);
+  const indexPath = path.join(dir, "index.md");
+  let indexTargets: Set<string> | null = null;
 
-    if (entry.isDirectory()) {
-      walkWiki(rootDir, wikiDir, fullPath, errors);
-      continue;
-    }
-
-    if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
-
-    if (fullPath === path.join(wikiDir, "index.md")) {
-      continue;
-    }
-
-    if (entry.name === "index.md") {
-      const relPath = relToRoot(rootDir, fullPath);
-      const content = readFileSync(fullPath, "utf-8");
+  if (dir === wikiDir) {
+    indexTargets = rootIndexTargets;
+  } else {
+    const indexStat = lstatSync(indexPath, { throwIfNoEntry: false });
+    if (!indexStat) {
+      errors.push(
+        `Missing required directory index "${relToRoot(rootDir, indexPath)}".`,
+      );
+    } else if (indexStat.isFile()) {
+      const relPath = relToRoot(rootDir, indexPath);
+      const content = readFileSync(indexPath, "utf-8");
       if (splitFrontmatter(content).hasFrontmatter) {
         errors.push(
           `Subdirectory index "${relPath}" must stay strictly frontmatter-free.`,
         );
       }
-      checkBodyLinks(rootDir, wikiDir, fullPath, content, errors);
+      indexTargets = checkBodyLinks(
+        rootDir,
+        wikiDir,
+        indexPath,
+        content,
+        errors,
+      );
+    } else if (!indexStat.isSymbolicLink()) {
+      errors.push(
+        `Subdirectory index "${relToRoot(rootDir, indexPath)}" must be a regular file.`,
+      );
+    }
+  }
+
+  const rootLogPath = path.join(wikiDir, "log.md");
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
+    const fullPath = path.join(dir, entry.name);
+    const relPath = relToRoot(rootDir, fullPath);
+
+    if (entry.isSymbolicLink()) {
+      errors.push(`Symlink "${relPath}" is not allowed inside wiki/.`);
       continue;
     }
 
-    if (entry.name === "log.md") {
-      checkLogFile(rootDir, wikiDir, fullPath, errors);
+    if (entry.isDirectory()) {
+      const subIndexPath = path.join(fullPath, "index.md");
+      if (
+        indexTargets !== null &&
+        isRegularFile(subIndexPath) &&
+        !indexTargets.has(subIndexPath)
+      ) {
+        errors.push(
+          `Unlinked subdirectory "${relPath}" must be linked via "${relToRoot(rootDir, subIndexPath)}" from "${relToRoot(rootDir, indexPath)}".`,
+        );
+      }
+      walkWiki(
+        rootDir,
+        wikiDir,
+        fullPath,
+        rootIndexTargets,
+        moduleStatuses,
+        errors,
+        warnings,
+      );
       continue;
     }
 
-    checkConceptFile(rootDir, wikiDir, fullPath, errors);
+    if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
+
+    if (entry.name === "index.md") {
+      continue;
+    }
+
+    if (indexTargets !== null && !indexTargets.has(fullPath)) {
+      errors.push(
+        `Unlinked file "${relPath}" must be linked from "${relToRoot(rootDir, indexPath)}".`,
+      );
+    }
+
+    if (fullPath === rootLogPath) {
+      continue;
+    }
+
+    checkConceptFile(
+      rootDir,
+      wikiDir,
+      fullPath,
+      moduleStatuses,
+      errors,
+      warnings,
+    );
   }
 }
 
 function checkModuleCoverage(
   rootDir: string,
   wikiDir: string,
+  moduleStatuses: Map<string, string | undefined>,
   errors: string[],
 ): void {
   const moduleRoots = [
@@ -517,7 +748,7 @@ function checkModuleCoverage(
   const discovered = new Map<string, string[]>();
 
   for (const rootModuleDir of moduleRoots) {
-    if (!existsSync(rootModuleDir) || !statSync(rootModuleDir).isDirectory()) {
+    if (!isRealDirectory(rootModuleDir)) {
       continue;
     }
     for (const entry of readdirSync(rootModuleDir, { withFileTypes: true })) {
@@ -531,34 +762,54 @@ function checkModuleCoverage(
 
   for (const [moduleName, locations] of discovered.entries()) {
     const docPath = path.join(wikiDir, "modules", `${moduleName}.md`);
-    if (!existsSync(docPath)) {
+    if (!isRegularFile(docPath)) {
       errors.push(
         `Missing wiki module doc "wiki/modules/${moduleName}.md" for ${locations.join(", ")}.`,
       );
     }
   }
+
+  for (const [moduleName, status] of moduleStatuses.entries()) {
+    if (status !== "deprecated" && !discovered.has(moduleName)) {
+      errors.push(
+        `Stale wiki module doc "wiki/modules/${moduleName}.md" (status: ${status ?? "unknown"}) has no matching module directory in packages/domain/src/, apps/api/src/modules/, or apps/web/src/features/.`,
+      );
+    }
+  }
 }
 
-export function lintWiki(options: LintWikiOptions): string[] {
+export function lintWiki(options: LintWikiOptions): LintResult {
   const rootDir = path.resolve(options.rootDir);
   const wikiDir = path.join(rootDir, "wiki");
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   checkBannedPaths(rootDir, rootDir, errors);
 
-  if (!existsSync(wikiDir) || !statSync(wikiDir).isDirectory()) {
+  if (!isRealDirectory(wikiDir)) {
     errors.push('Missing required "wiki/" directory.');
-    return errors;
+    return { errors, warnings };
   }
 
-  checkRootIndex(rootDir, wikiDir, errors);
-  walkWiki(rootDir, wikiDir, wikiDir, errors);
+  const rootIndexTargets = checkRootIndex(rootDir, wikiDir, errors);
+  checkLogFile(rootDir, wikiDir, errors);
+
+  const moduleStatuses = new Map<string, string | undefined>();
+  walkWiki(
+    rootDir,
+    wikiDir,
+    wikiDir,
+    rootIndexTargets,
+    moduleStatuses,
+    errors,
+    warnings,
+  );
 
   if (options.strict) {
-    checkModuleCoverage(rootDir, wikiDir, errors);
+    checkModuleCoverage(rootDir, wikiDir, moduleStatuses, errors);
   }
 
-  return errors;
+  return { errors, warnings };
 }
 
 const isCli =
@@ -567,7 +818,14 @@ const isCli =
 
 if (isCli) {
   const strict = process.argv.includes("--strict");
-  const errors = lintWiki({ rootDir: process.cwd(), strict });
+  const { errors, warnings } = lintWiki({ rootDir: process.cwd(), strict });
+
+  if (warnings.length > 0) {
+    console.warn("\nwiki-lint warnings:");
+    for (const warning of warnings) {
+      console.warn(`  - ${warning}`);
+    }
+  }
 
   if (errors.length > 0) {
     console.error("\nwiki-lint failed:");

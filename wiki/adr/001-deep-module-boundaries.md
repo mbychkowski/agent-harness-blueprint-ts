@@ -8,8 +8,8 @@ tags:
   - dependency-cruiser
 status: stable
 generated:
-  by: process:blueprint-seed
-  at: "2026-12-09T00:00:00Z"
+  by: antigravity/gemini
+  at: "2026-12-11T01:58:02Z"
 ---
 
 # 001: Deep Module Boundaries and Strict Domain Decoupling
@@ -20,10 +20,10 @@ Multi-agent workspaces degrade quickly when agents reach across internal file pa
 
 ## Decision
 
-1. **Deep Module Encapsulation (`index.ts` + `internal/`):** Every backend module under `apps/api/src/modules/<name>/`, frontend feature under `apps/web/src/features/<name>/`, and domain slice under `packages/domain/src/<name>/` exposes a narrow public [Module Seam](../glossary.md#module-seam) in `index.ts` and hides private implementation files inside `internal/`.
+1. **Deep Module Encapsulation (`index.ts` + `internal/`):** Every backend module under `apps/api/src/modules/<name>/`, frontend feature under `apps/web/src/features/<name>/`, and domain slice under `packages/domain/src/<name>/` exposes a narrow public [Module Seam](../glossary.md#module-seam) in `index.ts` and hides private implementation files inside `internal/`. External files and peer slices may import **only** a slice's `index.ts` entrypoint (forbidding all non-`index.ts` slice files, not just `/internal/`), and flat domain files directly under `packages/domain/src/*.ts` (other than `index.ts` and `*.test.ts`) are forbidden.
 2. **Pure Domain Package (`packages/domain`):** All shared domain types and pure business rules live in `@blueprint/domain` with zero `apps/*`, `node:*`, or runtime npm imports.
 3. **Strict Web-to-API Decoupling:** `apps/web` must never import anything from `apps/api` — not even `import type`. Transport payloads are typed strictly via `@blueprint/domain`.
-4. **Seam-Level TDD:** Tests (`*.test.ts`, `*.test.tsx`) exercise public `index.ts` seams with explicit [Adapter Fakes](../glossary.md#adapter-fake) and never import `/internal/`.
+4. **Seam-Level TDD:** Tests (`*.test.ts`, `*.test.tsx`) exercise public `index.ts` seams with explicit [Adapter Fakes](../glossary.md#adapter-fake) and may import **only** a slice's `index.ts` entrypoint—never non-`index.ts` slice files or `/internal/`.
 5. **Mechanical Enforcement:** All boundary rules are checked automatically in `pnpm deps:check` (`.dependency-cruiser.cjs`) and `pnpm verify:ci`.
 
 ## Superseding ADRs

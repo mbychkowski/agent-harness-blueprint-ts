@@ -7,7 +7,7 @@ This repository uses a structured `wiki/` knowledge base, repo-owned skills in `
 - **Deep Module Seams:** Expose a narrow public entrypoint in `index.ts` and hide private implementation files inside `internal/`.
 - **Pure Domain Package:** Keep `packages/domain` pure TypeScript with zero `node:`, `apps/`, or runtime npm imports.
 - **Strict Web-to-API Decoupling:** Never import `apps/api` from `apps/web` (not even `import type`). Share transport contracts via `@blueprint/domain`.
-- **Seam-Level Testing:** Test only public `index.ts` seams using explicit adapter fakes (e.g. `createFakeClock`, fake API clients). Never import `/internal/` from tests.
+- **Seam-Level Testing:** Test only public `index.ts` seams using explicit adapter fakes (e.g. `createFakeClock`, fake API clients). Never import non-`index.ts` slice files or `/internal/` from tests.
 - **Mechanical Enforcement:** Boundary rules are enforced by `.dependency-cruiser.cjs` and `pnpm verify:ci`.
 
 ## 2. Knowledge Base (`wiki/`) & Single-Writer Rule
@@ -27,10 +27,10 @@ This repository uses a structured `wiki/` knowledge base, repo-owned skills in `
   3. Update `wiki/` (`modules/`, `glossary.md`, `adr/`, `index.md`, `log.md`) in a single pass via the `wiki-author` skill, then run `pnpm verify:ci`.
 - **Tier 3 (Large or ambiguous architectural change):**
   1. Draft an ephemeral spec in gitignored `.egm/` (plain Markdown by default, or optional EGM plugin `/egm:egm-brainstorm` -> `/egm:egm-draft` -> `/egm:egm-review` -> `/egm:egm-resolve`; **never run `/egm:egm-bootstrap`**).
-  2. Run a fresh-context ("Cold Goldfish") spec audit (see `BOOTSTRAP.md`) and promote the approved spec to `wiki/designs/<slug>.md` (`type: design-spec`, `status: stable`) via `wiki-author`.
-  3. Implement via Tier 2 (`deep-tdd`), then close out with a Cold Goldfish diff audit, single-writer `wiki-author` sync, and a clean `pnpm verify:ci`.
+  2. Run a pre-code Cold Goldfish spec audit via manual `/spec-audit` (or human-invoked `/egm-review` when EGM is installed), then promote the approved spec to `wiki/designs/<slug>.md` (`type: design-spec`, `status: stable`) via `wiki-author`.
+  3. Implement via Tier 2 (`deep-tdd`), then close out with a post-code Cold Goldfish diff audit via `/spec-audit`, single-writer `wiki-author` sync, and a clean `pnpm verify:ci`.
 
 ## 4. Verification Gates
 
-- Fast local loop: `pnpm verify` (Biome, `tsc -b --emitDeclarationOnly`, `dependency-cruiser`, Vitest, `wiki:lint`).
+- Fast local loop: `pnpm verify` (Biome, `tsc -b --emitDeclarationOnly` + `tsconfig.tools.json`, `dependency-cruiser`, Vitest, `wiki:lint`).
 - Full pre-merge / CI gate: `pnpm verify:ci` (adds strict module-to-wiki coverage and full production build).
