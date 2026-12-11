@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { createFakeClock } from "../../apps/api/src/adapters/clock.fake.ts";
-import { createApp } from "../../apps/api/src/app.ts";
-import { createHttpHealthApiClient } from "../../apps/web/src/api/client.ts";
+import { createFakeClock } from "../apps/api/src/adapters/clock.fake.ts";
+import { createApp } from "../apps/api/src/app.ts";
+import { createHttpHealthApiClient } from "../apps/web/src/api/client.ts";
 
 function createInProcessFetch(app: ReturnType<typeof createApp>): typeof fetch {
   return (input, init) => {
@@ -12,7 +12,7 @@ function createInProcessFetch(app: ReturnType<typeof createApp>): typeof fetch {
   };
 }
 
-describe("API <-> Web health HTTP contract (in-process)", () => {
+describe("API <-> Web health HTTP gate (in-process)", () => {
   it("round-trips 200 OK and degraded payloads from Hono to the web HTTP client", async () => {
     const clock = createFakeClock("2026-12-11T09:00:00.000Z");
     const app = createApp({

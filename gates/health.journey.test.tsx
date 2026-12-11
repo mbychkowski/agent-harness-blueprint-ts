@@ -1,10 +1,10 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { createFakeClock } from "../../apps/api/src/adapters/clock.fake.ts";
-import { createApp } from "../../apps/api/src/app.ts";
-import { createHttpHealthApiClient } from "../../apps/web/src/api/client.ts";
-import { HealthPanel } from "../../apps/web/src/features/health/index.ts";
+import { createFakeClock } from "../apps/api/src/adapters/clock.fake.ts";
+import { createApp } from "../apps/api/src/app.ts";
+import { createHttpHealthApiClient } from "../apps/web/src/api/client.ts";
+import { HealthPanel } from "../apps/web/src/features/health/index.ts";
 
 function createInProcessFetch(app: ReturnType<typeof createApp>): typeof fetch {
   return (input, init) => {

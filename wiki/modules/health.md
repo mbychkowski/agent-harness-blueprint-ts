@@ -4,9 +4,9 @@ title: Health Module
 description: Public domain aggregation, API probe orchestration, and web status display contract for service health checks.
 tags: [health, reference-slice, observability]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T16:45:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T17:20:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T16:45:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T17:20:00Z" }
 sources:
   - id: adr-001
     resource: /adr/001-fallow-boundaries-zod-mini-and-contract-tests.md
@@ -15,22 +15,22 @@ sources:
     resource: /adr/002-okf-v03-living-spec-and-layer-separation.md
     title: "ADR 002: OKF v0.3 Living Spec and Layer Separation"
   - id: adr-003
-    resource: /adr/003-holdout-contract-oracles-and-durable-seams.md
-    title: "ADR 003: Holdout Contract Oracles and Durable Layer 2 Seams"
-x-blueprint-seams:
+    resource: /adr/003-deterministic-gates-and-durable-contracts.md
+    title: "ADR 003: Deterministic Gates and Durable Layer 2 Contracts"
+x-blueprint-contracts:
   - packages/domain/src/health/index.ts
   - apps/api/src/modules/health/index.ts
   - apps/api/src/adapters/clock.ts
   - apps/api/src/app.ts
   - apps/web/src/api/client.ts
   - apps/web/src/features/health/index.ts
-x-blueprint-oracles:
-  - contracts/domain-purity.test.ts
-  - contracts/health/health-domain.contract.test.ts
-  - contracts/health/health-api.contract.test.ts
-  - contracts/health/health-http.contract.test.ts
-  - contracts/health/health-web.contract.test.tsx
-  - contracts/health/health-journey.contract.test.tsx
+x-blueprint-gates:
+  - gates/domain-purity.test.ts
+  - gates/health.domain.test.ts
+  - gates/health.api.test.ts
+  - gates/health.http.test.ts
+  - gates/health.web.test.tsx
+  - gates/health.journey.test.tsx
 ---
 
 # Health Module
@@ -81,8 +81,8 @@ The `health` vertical slice defines the reference public contract for reporting 
 
 ## Cloning or Removing
 
-Copy the three slice directories (`packages/domain/src/<name>`, `apps/api/src/modules/<name>`, `apps/web/src/features/<name>`), add holdout oracles under `contracts/<name>/`, author a matching `wiki/modules/<name>.md` (linked from [Modules Index](./index.md)), and bind `x-blueprint-seams` and `x-blueprint-oracles`. See the end-to-end flow in [Service Health Check](../journeys/health-check.md) and core terms in [Ubiquitous Glossary](../glossary.md#healthstatus).
+Copy the three slice directories (`packages/domain/src/<name>`, `apps/api/src/modules/<name>`, `apps/web/src/features/<name>`), add seam-only behavioral gates under `gates/<name>.*.test.{ts,tsx}`, author a matching `wiki/modules/<name>.md` (linked from [Modules Index](./index.md)), and bind `x-blueprint-contracts` and `x-blueprint-gates`. See the end-to-end flow in [Service Health Check](../journeys/health-check.md) and core terms in [Ubiquitous Glossary](../glossary.md#healthstatus).
 
 [^adr-001]: ADR 001: Fallow Boundaries, zod/mini, and In-Process Contract Tests
 [^adr-002]: ADR 002: OKF v0.3 Living Spec and Layer Separation
-[^adr-003]: ADR 003: Holdout Contract Oracles and Durable Layer 2 Seams
+[^adr-003]: ADR 003: Deterministic Gates and Durable Layer 2 Contracts

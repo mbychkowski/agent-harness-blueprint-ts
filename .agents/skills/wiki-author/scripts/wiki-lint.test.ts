@@ -67,7 +67,7 @@ describe("wiki-lint (OKF v0.3)", () => {
   it("passes with zero errors and zero warnings on a conformant OKF v0.3 bundle", () => {
     const root = createFixture({
       "packages/domain/src/health/index.ts": "export {};\n",
-      "contracts/health.contract.test.ts": "export {};\n",
+      "gates/health.http.test.ts": "export {};\n",
       "wiki/index.md": [
         "---",
         'okf_version: "0.3"',
@@ -108,10 +108,10 @@ describe("wiki-lint (OKF v0.3)", () => {
         "    usage_count: 10",
         '    last_modified: "2026-12-10"',
         '    usage_window: { from: "2026-12-01", to: "2026-12-10" }',
-        "x-blueprint-seams:",
+        "x-blueprint-contracts:",
         "  - packages/domain/src/health/index.ts",
-        "x-blueprint-oracles:",
-        "  - contracts/health.contract.test.ts",
+        "x-blueprint-gates:",
+        "  - gates/health.http.test.ts",
         "---",
         "",
         "# Health Module",
@@ -130,8 +130,8 @@ describe("wiki-lint (OKF v0.3)", () => {
         "status: stable",
         'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
         'verified: { by: "human:reviewer", at: "2026-12-11T10:05:00Z" }',
-        "x-blueprint-oracles:",
-        "  - contracts/health.contract.test.ts",
+        "x-blueprint-gates:",
+        "  - gates/health.http.test.ts",
         "---",
         "",
         "# Service Health Check",
@@ -523,7 +523,7 @@ describe("wiki-lint (OKF v0.3)", () => {
         "status: stable",
         'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
         'verified: { by: "human:reviewer", at: "2026-12-11T10:00:00Z" }',
-        "x-blueprint-seams:",
+        "x-blueprint-contracts:",
         "  - packages/domain/src/health/internal/secret.ts",
         "  - packages/domain/src/health/health.test.ts",
         "  - packages/domain/src/missing/index.ts",
@@ -541,7 +541,7 @@ describe("wiki-lint (OKF v0.3)", () => {
         "description: Deprecated module whose old seam file was deleted.",
         "status: deprecated",
         "superseded_by: /modules/health.md",
-        "x-blueprint-seams:",
+        "x-blueprint-contracts:",
         "  - packages/domain/src/deleted-module/index.ts",
         "---",
         "",
@@ -571,22 +571,22 @@ describe("wiki-lint (OKF v0.3)", () => {
     });
 
     const { errors } = lintWiki(root);
-    // Deprecated module skips on-disk existence check for historical x-blueprint-seams
+    // Deprecated module skips on-disk existence check for historical x-blueprint-contracts
     expect(errors.some((e) => e.startsWith("wiki/modules/retired.md:"))).toBe(
       false,
     );
 
     expect(errors).toContain(
-      "wiki/modules/health.md: x-blueprint-seams entry 'packages/domain/src/health/internal/secret.ts' must not reference internal/",
+      "wiki/modules/health.md: x-blueprint-contracts entry 'packages/domain/src/health/internal/secret.ts' must not reference internal/",
     );
     expect(errors).toContain(
-      "wiki/modules/health.md: x-blueprint-seams entry 'packages/domain/src/health/health.test.ts' must not reference test or fake files",
+      "wiki/modules/health.md: x-blueprint-contracts entry 'packages/domain/src/health/health.test.ts' must not reference test or fake files",
     );
     expect(errors).toContain(
-      "wiki/modules/health.md: x-blueprint-seams target 'packages/domain/src/missing/index.ts' does not exist",
+      "wiki/modules/health.md: x-blueprint-contracts target 'packages/domain/src/missing/index.ts' does not exist",
     );
     expect(errors).toContain(
-      "wiki/modules/health.md: x-blueprint-seams entry '../escape.ts' must be a repo-root-relative path without '..' segments",
+      "wiki/modules/health.md: x-blueprint-contracts entry '../escape.ts' must be a repo-root-relative path without '..' segments",
     );
     expect(errors).toContain(
       "wiki/modules/health.md: module and journey specs must not reference 'internal/'",
@@ -596,12 +596,12 @@ describe("wiki-lint (OKF v0.3)", () => {
     );
   });
 
-  it("enforces spec-first module coverage, journey oracles, non-empty bodies, and section indexes in strict mode", () => {
+  it("enforces spec-first module coverage, journey gates, non-empty bodies, and section indexes in strict mode", () => {
     const root = createFixture({
       "packages/domain/src/health/index.ts": "export {};\n",
       "packages/domain/src/empty/index.ts": "export {};\n",
       "apps/api/src/modules/billing/index.ts": "export {};\n",
-      "contracts/health.contract.test.ts": "export {};\n",
+      "gates/health.http.test.ts": "export {};\n",
       "wiki/index.md": VALID_ROOT_INDEX,
       "wiki/glossary.md": VALID_GLOSSARY,
       "wiki/modules/index.md": "# Modules\n\n- [Health](./health.md)\n",
@@ -613,10 +613,10 @@ describe("wiki-lint (OKF v0.3)", () => {
         "status: stable",
         'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
         'verified: { by: "human:reviewer", at: "2026-12-11T10:00:00Z" }',
-        "x-blueprint-seams:",
+        "x-blueprint-contracts:",
         "  - packages/domain/src/health/index.ts",
-        "x-blueprint-oracles:",
-        "  - contracts/health.contract.test.ts",
+        "x-blueprint-gates:",
+        "  - gates/health.http.test.ts",
         "---",
         "",
         "# Health",
@@ -662,7 +662,7 @@ describe("wiki-lint (OKF v0.3)", () => {
         "",
         "No matching code directory.",
       ].join("\n"),
-      // Stable journey without x-blueprint-oracles FAILS
+      // Stable journey without x-blueprint-gates FAILS
       "wiki/journeys/index.md": "# Journeys\n\n- [Checkout](./checkout.md)\n",
       "wiki/journeys/checkout.md": [
         "---",
@@ -691,13 +691,13 @@ describe("wiki-lint (OKF v0.3)", () => {
       "wiki/modules/orphan.md: orphaned stable module doc (no matching code module 'orphan')",
     );
     expect(strict.errors).toContain(
-      "wiki/modules/orphan.md: stable Module Spec requires at least one x-blueprint-seams entry",
+      "wiki/modules/orphan.md: stable Module Spec requires at least one x-blueprint-contracts entry",
     );
     expect(strict.errors).toContain(
-      "wiki/modules/orphan.md: stable Module Spec requires at least one x-blueprint-oracles entry",
+      "wiki/modules/orphan.md: stable Module Spec requires at least one x-blueprint-gates entry",
     );
     expect(strict.errors).toContain(
-      "wiki/journeys/checkout.md: stable User Journey requires at least one x-blueprint-oracles entry",
+      "wiki/journeys/checkout.md: stable User Journey requires at least one x-blueprint-gates entry",
     );
     expect(strict.errors).toContain(
       "wiki/modules/index.md: missing link to './empty.md'",
@@ -758,7 +758,7 @@ describe("wiki-lint (OKF v0.3)", () => {
   it("does not false-positive on external https:// URLs containing /internal/ while still catching local internal/ leaks", () => {
     const root = createFixture({
       "packages/domain/src/health/index.ts": "export {};\n",
-      "contracts/health.contract.test.ts": "export {};\n",
+      "gates/health.http.test.ts": "export {};\n",
       "wiki/index.md": VALID_ROOT_INDEX,
       "wiki/glossary.md": VALID_GLOSSARY,
       "wiki/modules/index.md": "# Modules\n\n- [Health](./health.md)\n",
@@ -770,10 +770,10 @@ describe("wiki-lint (OKF v0.3)", () => {
         "status: stable",
         'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
         'verified: { by: "process:verify-ci", at: "2026-12-11T10:00:00Z" }',
-        "x-blueprint-seams:",
+        "x-blueprint-contracts:",
         "  - packages/domain/src/health/index.ts",
-        "x-blueprint-oracles:",
-        "  - contracts/health.contract.test.ts",
+        "x-blueprint-gates:",
+        "  - gates/health.http.test.ts",
         "---",
         "",
         "# Health",
@@ -842,7 +842,7 @@ describe("wiki-lint (OKF v0.3)", () => {
         "",
         "Body.",
       ].join("\n"),
-      // Nested stable journey missing x-blueprint-oracles AND unlinked from index
+      // Nested stable journey missing x-blueprint-gates AND unlinked from index
       "wiki/journeys/index.md": "# Journeys\n\n- [Billing](./billing/)\n",
       "wiki/journeys/billing/index.md": "# Billing Journeys\n",
       "wiki/journeys/billing/checkout.md": [
@@ -878,35 +878,36 @@ describe("wiki-lint (OKF v0.3)", () => {
     expect(strict.warnings).toContain(
       "wiki/modules/search.md: active code module 'search' is still marked status 'draft'",
     );
-    // Nested stable journey is caught recursively for oracle + index coverage
+    // Nested stable journey is caught recursively for gate + index coverage
     expect(strict.errors).toContain(
-      "wiki/journeys/billing/checkout.md: stable User Journey requires at least one x-blueprint-oracles entry",
+      "wiki/journeys/billing/checkout.md: stable User Journey requires at least one x-blueprint-gates entry",
     );
     expect(strict.errors).toContain(
       "wiki/journeys/billing/index.md: missing link to './checkout.md'",
     );
   });
 
-  it("enforces contracts/ prefix on x-blueprint-oracles for Module Spec and User Journey in strict mode while allowing tool oracles on ADRs", () => {
+  it("enforces gates/ prefix on x-blueprint-gates for Module Spec and User Journey, allows tool gates on ADRs, and rejects legacy keys unconditionally", () => {
     const root = createFixture({
       "packages/domain/src/health/index.ts": "export {};\n",
       "apps/web/src/features/health/health.test.tsx": "export {};\n",
-      "contracts/health.contract.test.ts": "export {};\n",
+      "gates/health.http.test.ts": "export {};\n",
       "scripts/tool.test.ts": "export {};\n",
       "wiki/index.md": VALID_ROOT_INDEX,
       "wiki/glossary.md": VALID_GLOSSARY,
-      "wiki/modules/index.md": "# Modules\n\n- [Health](./health.md)\n",
+      "wiki/modules/index.md":
+        "# Modules\n\n- [Health](./health.md)\n- [Old](./old.md)\n",
       "wiki/modules/health.md": [
         "---",
         "type: Module Spec",
         "title: Health",
-        "description: Binds co-located test outside contracts/.",
+        "description: Binds co-located test outside gates/.",
         "status: stable",
         'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
         'verified: { by: "process:verify-ci", at: "2026-12-11T10:00:00Z" }',
-        "x-blueprint-seams:",
+        "x-blueprint-contracts:",
         "  - packages/domain/src/health/index.ts",
-        "x-blueprint-oracles:",
+        "x-blueprint-gates:",
         "  - apps/web/src/features/health/health.test.tsx",
         "---",
         "",
@@ -914,16 +915,31 @@ describe("wiki-lint (OKF v0.3)", () => {
         "",
         "Public contract.",
       ].join("\n"),
+      "wiki/modules/old.md": [
+        "---",
+        "type: Module Spec",
+        "title: Old",
+        "description: Uses legacy empty/null keys on deprecated concept.",
+        "status: deprecated",
+        "superseded_by: /modules/health.md",
+        "x-blueprint-seams: []",
+        "x-blueprint-oracles: null",
+        "---",
+        "",
+        "# Old",
+        "",
+        "Legacy.",
+      ].join("\n"),
       "wiki/adr/index.md": "# ADRs\n\n- [001](./001-tool.md)\n",
       "wiki/adr/001-tool.md": [
         "---",
         "type: ADR",
         "title: 001 Tooling",
-        "description: ADR binding tool test outside contracts/.",
+        "description: ADR binding tool test outside gates/.",
         "status: stable",
         'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
         'verified: { by: "process:verify-ci", at: "2026-12-11T10:00:00Z" }',
-        "x-blueprint-oracles:",
+        "x-blueprint-gates:",
         "  - scripts/tool.test.ts",
         "---",
         "",
@@ -933,9 +949,17 @@ describe("wiki-lint (OKF v0.3)", () => {
       ].join("\n"),
     });
 
+    const nonStrict = lintWiki(root, { strict: false });
+    expect(nonStrict.errors).toContain(
+      "wiki/modules/old.md: legacy key 'x-blueprint-seams' was renamed to 'x-blueprint-contracts'",
+    );
+    expect(nonStrict.errors).toContain(
+      "wiki/modules/old.md: legacy key 'x-blueprint-oracles' was renamed to 'x-blueprint-gates'",
+    );
+
     const strict = lintWiki(root, { strict: true });
     expect(strict.errors).toContain(
-      "wiki/modules/health.md: x-blueprint-oracles entry 'apps/web/src/features/health/health.test.tsx' on Module Spec / User Journey must live under 'contracts/'",
+      "wiki/modules/health.md: x-blueprint-gates entry 'apps/web/src/features/health/health.test.tsx' on Module Spec / User Journey must live under 'gates/'",
     );
     expect(
       strict.errors.some((e) => e.startsWith("wiki/adr/001-tool.md:")),

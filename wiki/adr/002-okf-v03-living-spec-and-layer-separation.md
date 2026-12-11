@@ -1,19 +1,19 @@
 ---
 type: ADR
 title: "002: OKF v0.3 Living Spec and Layer Separation"
-description: Structure wiki/ as a self-contained OKF v0.3 knowledge bundle decoupled from internal/ implementation files and bound to Layer 2 seams and Layer 3 oracles via x-blueprint-* keys.
+description: Structure wiki/ as a self-contained OKF v0.3 knowledge bundle decoupled from internal/ implementation files and bound to Layer 2 contracts and Layer 3 deterministic gates via x-blueprint-* keys.
 tags: [architecture, okf, living-spec, knowledge-base]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T15:45:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T17:20:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T15:45:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T17:20:00Z" }
 sources:
   - id: okf-v03
     resource: https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md
     title: Open Knowledge Format (OKF) v0.3 Specification
 x-blueprint-config:
   - .agents/skills/wiki-author/scripts/wiki-lint.ts
-x-blueprint-oracles:
+x-blueprint-gates:
   - .agents/skills/wiki-author/scripts/wiki-lint.test.ts
 ---
 
@@ -34,15 +34,15 @@ Previously, `wiki/` documents linked directly out of `wiki/` into repository sou
    - Every non-reserved `.md` file under `wiki/` is a concept with YAML 1.2 frontmatter (`type`, `title`, `description`, `status`, optional `superseded_by`, `generated`, `verified`, `stale_after`, `sources`) parsed with the dev-only `yaml` package (enforcing unique keys and rejecting custom YAML tags).
 2. **Bundle Self-Containment + `x-blueprint-*` Bindings (§4.1, §6):**
    - Markdown body links use **file-relative** paths (`./`, `../`) within `wiki/` for native GitHub/IDE clickability; OKF frontmatter path fields (`superseded_by`, in-bundle `sources[].resource`) use **bundle-root-relative** (`/`) paths. Both forms resolve cleanly inside `wiki/` per §6; links escaping `wiki/` are forbidden.
-   - Deterministic bindings to Layer 2 public seams, Layer 3 oracles, and architectural config live in OKF §4.1 extension keys (`x-blueprint-seams`, `x-blueprint-oracles`, `x-blueprint-config`) validated against the repository root by `wiki-lint.ts` and ignored safely by generic OKF consumers.
+   - Deterministic bindings to Layer 2 **Contracts**, Layer 3 **Deterministic Gates**, and architectural config live in OKF §4.1 extension keys (`x-blueprint-contracts`, `x-blueprint-gates`, `x-blueprint-config`, aligned in [ADR 003](./003-deterministic-gates-and-durable-contracts.md)) validated against the repository root by `wiki-lint.ts` and ignored safely by generic OKF consumers.
 3. **Strict `internal/` Ban in Layer 1:**
    - No link, frontmatter binding, or concrete file path inside `wiki/` may reference files under `internal/`.
-   - `wiki/modules/*.md` and `wiki/journeys/*.md` MUST NOT reference `internal/` at all; they describe pure public seam behavior, invariants, failure modes, edge cases, and target SLOs.
+   - `wiki/modules/*.md` and `wiki/journeys/*.md` MUST NOT reference `internal/` at all; they describe pure public contract behavior, invariants, failure modes, edge cases, and target SLOs.
 4. **End-to-End User Journeys (`wiki/journeys/`):**
-   - Capture cross-layer actor goals, Web → API → Domain flows, observable outcomes, and target SLOs in `type: User Journey` concepts bound to `x-blueprint-oracles` and ready for future OKF `Attested Computation` (§10) linkage.
+   - Capture cross-layer actor goals, Web → API → Domain flows, observable outcomes, and target SLOs in `type: User Journey` concepts bound to `x-blueprint-gates` and ready for future OKF `Attested Computation` (§10) linkage.
 5. **OKF Core Conformance vs. Blueprint Profile:**
    - `wiki-lint.ts` upholds OKF §11.2 non-rejecting semantics for advisory signals: `now >= stale_after` (staleness), `unverified` trust tiers (`verified[].at < generated.at` or absent `verified`), and unknown `type` values in custom directories emit non-blocking `WARN` diagnostics (exit `0`).
-   - Stricter Blueprint profile rules in `pnpm wiki:lint:strict` require `title`/`description`, canonical `type` values inside managed sections (`glossary.md`, `adr/`, `modules/`, `journeys/`, `designs/`), section `index.md` coverage, and spec-first module coverage (`status: draft` and `status: deprecated` module specs allowed without code; `status: stable` modules require matching code + `x-blueprint-seams` + `x-blueprint-oracles`).
+   - Stricter Blueprint profile rules in `pnpm wiki:lint:strict` require `title`/`description`, canonical `type` values inside managed sections (`glossary.md`, `adr/`, `modules/`, `journeys/`, `designs/`), section `index.md` coverage, and spec-first module coverage (`status: draft` and `status: deprecated` module specs allowed without code; `status: stable` modules require matching code + `x-blueprint-contracts` + `x-blueprint-gates`).
 
 ## Considered Options
 
@@ -51,7 +51,7 @@ Previously, `wiki/` documents linked directly out of `wiki/` into repository sou
 
 ## Consequences
 
-- `wiki/` can be consumed by any standard OKF v0.3 reader without broken external filesystem links, while `pnpm verify:ci` still mechanically validates Layer 1 → Layer 2/3 contract alignment.
-- Refactoring private files inside `internal/` never breaks `wiki-lint`, preparing the repository for Stage 2 blind regeneration of disposable internals.
+- `wiki/` can be consumed by any standard OKF v0.3 reader without broken external filesystem links, while `pnpm verify:ci` still mechanically validates Layer 1 → Layer 2/3 alignment.
+- Refactoring private files inside `internal/` never breaks `wiki-lint`, preparing the repository for blind regeneration of disposable internals.
 
 [^okf-v03]: Open Knowledge Format (OKF) v0.3 Specification

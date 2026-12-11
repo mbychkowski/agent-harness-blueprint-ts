@@ -4,9 +4,9 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 const consoleSetupFile = path.resolve(import.meta.dirname, "vitest.setup.ts");
-const webContractSetupFile = path.resolve(
+const webGateSetupFile = path.resolve(
   import.meta.dirname,
-  "contracts/web-test-setup.ts",
+  "gates/web-test-setup.ts",
 );
 
 export default defineConfig({
@@ -61,9 +61,9 @@ export default defineConfig({
           },
         },
         test: {
-          name: "contracts",
+          name: "gates",
           root: ".",
-          include: ["contracts/**/*.test.ts"],
+          include: ["gates/**/*.test.ts"],
           environment: "node",
           setupFiles: [consoleSetupFile],
         },
@@ -84,11 +84,11 @@ export default defineConfig({
           },
         },
         test: {
-          name: "contracts-web",
+          name: "gates-web",
           root: ".",
-          include: ["contracts/**/*.test.tsx"],
+          include: ["gates/**/*.test.tsx"],
           environment: "jsdom",
-          setupFiles: [consoleSetupFile, webContractSetupFile],
+          setupFiles: [consoleSetupFile, webGateSetupFile],
         },
       },
       {

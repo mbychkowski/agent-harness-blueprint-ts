@@ -1,11 +1,11 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { HealthApiClient } from "../../apps/web/src/api/client.ts";
-import { HealthPanel } from "../../apps/web/src/features/health/index.ts";
-import type { HealthStatus } from "../../packages/domain/src/index.ts";
+import type { HealthApiClient } from "../apps/web/src/api/client.ts";
+import { HealthPanel } from "../apps/web/src/features/health/index.ts";
+import type { HealthStatus } from "../packages/domain/src/index.ts";
 
-describe("HealthPanel web feature contract (public seam)", () => {
+describe("HealthPanel web feature gate (public seam)", () => {
   it("renders a Service Health region landmark and loading text while fetching", () => {
     const pendingClient: HealthApiClient = {
       fetchHealth: () =>

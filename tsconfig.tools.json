@@ -5,12 +5,12 @@
   },
   "include": [
     ".agents/skills/wiki-author/scripts/**/*.ts",
-    "contracts/**/*.ts",
+    "gates/**/*.ts",
     "scripts/**/*.ts",
     "vitest.config.ts",
     "vitest.setup.ts",
     "vitest.setup.test.ts",
     "apps/web/vite.config.ts"
   ],
-  "exclude": ["contracts/web-test-setup.ts"]
+  "exclude": ["gates/web-test-setup.ts"]
 }

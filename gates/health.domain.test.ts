@@ -5,7 +5,7 @@ import {
   HEALTH_ENDPOINT,
   parseHealthStatus,
   type ServiceCheck,
-} from "../../packages/domain/src/health/index.ts";
+} from "../packages/domain/src/health/index.ts";
 
 const CHECKED_AT = "2026-12-09T12:00:00.000Z";
 
@@ -25,7 +25,7 @@ function expectPlainTextError(fn: () => unknown): Error {
   return err;
 }
 
-describe("health domain contract (public seam)", () => {
+describe("health domain gate (public seam)", () => {
   it("exports the canonical health endpoint path", () => {
     expect(HEALTH_ENDPOINT).toBe("/api/health");
   });

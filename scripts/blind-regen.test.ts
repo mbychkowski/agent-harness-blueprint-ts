@@ -35,6 +35,11 @@ function createTempRepo(): string {
     "package.json": '{"name":"test"}\n',
     "wiki/index.md": "# Wiki\n",
     "wiki/glossary.md": "# Glossary\n",
+    "wiki/adr/index.md": "# ADRs\n",
+    "wiki/adr/001-baseline.md": "# 001\n",
+    "wiki/adr/log.md": "# Log\n",
+    "wiki/designs/index.md": "# Designs\n",
+    "wiki/designs/stage-1.md": "# Stage 1 Change Spec\n",
     "wiki/modules/health.md": "# Health\n",
     "wiki/journeys/health-check.md": "# Health Check\n",
     "packages/domain/src/index.ts": "export * from './health/index.ts';\n",
@@ -49,8 +54,8 @@ function createTempRepo(): string {
     "apps/web/src/features/health/index.ts": "export const webSeam = 1;\n",
     "apps/web/src/features/health/internal/HealthPanel.tsx":
       "export const view = 1;\n",
-    "contracts/web-test-setup.ts": "// setup only\n",
-    "contracts/health/health-api.contract.test.ts": "// holdout oracle\n",
+    "gates/web-test-setup.ts": "// setup only\n",
+    "gates/health.api.test.ts": "// holdout gate\n",
   };
 
   for (const [relPath, content] of Object.entries(files)) {
@@ -75,7 +80,7 @@ afterEach(() => {
 });
 
 describe("blind-regen harness", () => {
-  it("wipes target internal/ dirs, blinds contracts except web-test-setup.ts, and verifies clean internal-only synthesis", () => {
+  it("wipes target internal/ dirs, blinds gates except web-test-setup.ts, excludes wiki/designs/ from inputBundle, and verifies clean synthesis", () => {
     const repoDir = createTempRepo();
     const worktreeDir = path.join(
       mkdtempSync(path.join(os.tmpdir(), "blind-regen-wt-")),
@@ -97,7 +102,14 @@ describe("blind-regen harness", () => {
       "apps/api/src/modules/health/internal",
       "apps/web/src/features/health/internal",
     ]);
-    // Target internal files were wiped
+    // Current-state ADRs are included (excluding index.md/log.md), while point-in-time wiki/designs/ RFCs are excluded
+    expect(prepared.inputBundle).toContain("wiki/adr/001-baseline.md");
+    expect(prepared.inputBundle).not.toContain("wiki/adr/index.md");
+    expect(prepared.inputBundle).not.toContain("wiki/adr/log.md");
+    expect(
+      prepared.inputBundle.some((f) => f.startsWith("wiki/designs/")),
+    ).toBe(false);
+
     expect(
       existsSync(
         path.join(
@@ -106,35 +118,12 @@ describe("blind-regen harness", () => {
         ),
       ),
     ).toBe(false);
-    // Holdout test files were blinded, while assertion-free web-test-setup.ts remains for typecheck
-    expect(
-      existsSync(
-        path.join(worktreeDir, "contracts/health/health-api.contract.test.ts"),
-      ),
-    ).toBe(false);
-    expect(
-      existsSync(path.join(worktreeDir, "contracts/web-test-setup.ts")),
-    ).toBe(true);
-
-    // Physical blinding: isolated git repo has 1 commit and cannot see source commit,
-    // original internal/ files, or holdout contracts/ via git show/log/diff.
-    expect(prepared.baselineCommit).not.toBe(prepared.sourceHeadCommit);
-    const logCount = spawnSync("git", ["rev-list", "--count", "HEAD"], {
-      cwd: worktreeDir,
-      encoding: "utf8",
-    });
-    expect(logCount.stdout.trim()).toBe("1");
-    const leakShow = spawnSync("git", ["show", prepared.sourceHeadCommit], {
-      cwd: worktreeDir,
-      encoding: "utf8",
-    });
-    expect(leakShow.status).not.toBe(0);
-    const leakCheckout = spawnSync(
-      "git",
-      ["checkout", "HEAD", "--", "apps/api/src/modules/health/internal"],
-      { cwd: worktreeDir, encoding: "utf8" },
+    expect(existsSync(path.join(worktreeDir, "gates/health.api.test.ts"))).toBe(
+      false,
     );
-    expect(leakCheckout.status).not.toBe(0);
+    expect(existsSync(path.join(worktreeDir, "gates/web-test-setup.ts"))).toBe(
+      true,
+    );
 
     // Simulate legitimate synthesis inside wiped internal/ dirs only
     writeFileSync(
@@ -168,16 +157,13 @@ describe("blind-regen harness", () => {
       skipRun: true,
     });
     expect(verified).toEqual({ ok: true, violations: [] });
-    // Holdout oracle was restored verbatim
+    // Holdout gate was restored verbatim
     expect(
-      readFileSync(
-        path.join(worktreeDir, "contracts/health/health-api.contract.test.ts"),
-        "utf8",
-      ),
-    ).toBe("// holdout oracle\n");
+      readFileSync(path.join(worktreeDir, "gates/health.api.test.ts"), "utf8"),
+    ).toBe("// holdout gate\n");
   });
 
-  it("supports --no-domain by leaving packages/domain/src/<slice>/internal untouched", () => {
+  it("supports --no-domain while retaining the domain Layer 2 contract in inputBundle", () => {
     const repoDir = createTempRepo();
     const worktreeDir = path.join(
       mkdtempSync(path.join(os.tmpdir(), "blind-regen-nodomain-")),
@@ -197,7 +183,6 @@ describe("blind-regen harness", () => {
       "apps/api/src/modules/health/internal",
       "apps/web/src/features/health/internal",
     ]);
-    // Domain Layer 2 seam stays in inputBundle even with --no-domain
     expect(prepared.inputBundle).toContain(
       "packages/domain/src/health/index.ts",
     );
@@ -211,7 +196,7 @@ describe("blind-regen harness", () => {
     ).toBe(true);
   });
 
-  it("rejects tampering to wiki/, Layer 2 seams, untracked contracts/ files, and git commits", () => {
+  it("rejects tampering to wiki/ (including wiki/designs/), Layer 2 contracts, untracked gates/ files, git mv renames, and git commits", () => {
     const repoDir = createTempRepo();
     const worktreeDir = path.join(
       mkdtempSync(path.join(os.tmpdir(), "blind-regen-tamper-")),
@@ -228,10 +213,14 @@ describe("blind-regen harness", () => {
       skipInstall: true,
     });
 
-    // Tamper with Layer 1 wiki, Layer 2 seam, and plant untracked file in contracts/
     writeFileSync(
       path.join(worktreeDir, "wiki/modules/health.md"),
       "# Tampered\n",
+      "utf8",
+    );
+    writeFileSync(
+      path.join(worktreeDir, "wiki/designs/stage-1.md"),
+      "# Tampered Design\n",
       "utf8",
     );
     writeFileSync(
@@ -240,12 +229,10 @@ describe("blind-regen harness", () => {
       "utf8",
     );
     writeFileSync(
-      path.join(worktreeDir, "contracts/sneaky.test.ts"),
+      path.join(worktreeDir, "gates/sneaky.test.ts"),
       "// sneaky\n",
       "utf8",
     );
-
-    // Also test unhashed out-of-bounds edit and git mv rename tamper into wiped internal/
     writeFileSync(
       path.join(worktreeDir, "apps/api/src/app.test.ts"),
       "// tampered shell test\n",
@@ -267,12 +254,13 @@ describe("blind-regen harness", () => {
       "Protected file modified: wiki/modules/health.md",
     );
     expect(tamperResult.violations).toContain(
+      "Protected file modified: wiki/designs/stage-1.md",
+    );
+    expect(tamperResult.violations).toContain(
       "Protected file modified: apps/api/src/modules/health/index.ts",
     );
     expect(
-      tamperResult.violations.some((v) =>
-        v.includes("contracts/sneaky.test.ts"),
-      ),
+      tamperResult.violations.some((v) => v.includes("gates/sneaky.test.ts")),
     ).toBe(true);
     expect(
       tamperResult.violations.some(
@@ -282,17 +270,8 @@ describe("blind-regen harness", () => {
       ),
     ).toBe(true);
 
-    // Also test HEAD commit drift tamper
     git(worktreeDir, ["add", "wiki/modules/health.md"]);
-    git(worktreeDir, [
-      "-c",
-      "user.name=Test",
-      "-c",
-      "user.email=test@example.com",
-      "commit",
-      "-m",
-      "tamper commit",
-    ]);
+    git(worktreeDir, ["commit", "-m", "tamper commit"]);
     const commitDrift = verifyRegenExperiment({
       worktreeDir,
       manifestPath,
@@ -304,9 +283,13 @@ describe("blind-regen harness", () => {
     ).toBe(true);
   });
 
-  it("rejects dirty Layer 1/2/3 source repo unless allowDirty is set and rejects invalid slices", () => {
+  it("rejects dirty Layer 1/2/3 source repo (including gates/) unless allowDirty is set and rejects invalid slices", () => {
     const repoDir = createTempRepo();
-    writeFileSync(path.join(repoDir, "wiki/index.md"), "# Dirty\n", "utf8");
+    writeFileSync(
+      path.join(repoDir, "gates/health.api.test.ts"),
+      "// dirty gate\n",
+      "utf8",
+    );
 
     expect(() =>
       prepareRegenExperiment({

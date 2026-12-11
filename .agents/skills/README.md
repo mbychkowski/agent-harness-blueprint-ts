@@ -7,7 +7,7 @@ All agent skills live **repo-local** inside `.agents/skills/` and are committed 
 | Skill | Invocation | Purpose |
 |---|---|---|
 | [`deep-tdd`](./deep-tdd/SKILL.md) | Agent-invocable (auto / on-demand) | Deep modules behind narrow `index.ts` seams, dependency deepening strategy, and vertical-slice seam-level TDD with explicit adapter fakes. |
-| [`wiki-author`](./wiki-author/SKILL.md) | Agent-invocable (auto / on-demand) | Authoring and validating the OKF v0.3 `wiki/` Living Spec bundle (`glossary.md`, `adr/`, `modules/`, `journeys/`, `designs/`), `x-blueprint-*` bindings, and `internal/` isolation. |
+| [`wiki-author`](./wiki-author/SKILL.md) | Agent-invocable (auto / on-demand) | Authoring and validating the OKF v0.3 `wiki/` Living Spec bundle (`glossary.md`, `adr/`, `modules/`, `journeys/`, `designs/`), `x-blueprint-contracts` / `x-blueprint-gates` bindings, and `internal/` isolation. |
 | [`spec-audit`](./spec-audit/SKILL.md) | Manual (`/spec-audit`) | Fresh-context pre-code spec audit and post-code diff audit (`disable-model-invocation: true`). |
 | [`bootstrap-agent-blueprint`](./bootstrap-agent-blueprint/SKILL.md) | Manual (`/bootstrap-agent-blueprint`) | One-shot Day-0 onboarding checklist (`disable-model-invocation: true`). Safe to delete once your downstream project is bootstrapped. |
 

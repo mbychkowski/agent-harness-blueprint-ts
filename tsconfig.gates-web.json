@@ -5,5 +5,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "react", "react-dom"]
   },
-  "include": ["contracts/**/*.tsx", "contracts/web-test-setup.ts"]
+  "include": ["gates/**/*.tsx", "gates/web-test-setup.ts"]
 }

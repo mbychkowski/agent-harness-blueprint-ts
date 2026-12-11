@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createFakeClock } from "../../apps/api/src/adapters/clock.fake.ts";
-import { createHealthModule } from "../../apps/api/src/modules/health/index.ts";
+import { createFakeClock } from "../apps/api/src/adapters/clock.fake.ts";
+import { createHealthModule } from "../apps/api/src/modules/health/index.ts";
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("health API module contract (public seam)", () => {
+describe("health API module gate (public seam)", () => {
   it("runs the default api check when probes are omitted or empty", async () => {
     const clock = createFakeClock("2026-12-09T10:30:00.000Z");
 

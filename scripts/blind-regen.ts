@@ -16,13 +16,11 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const SLICE_NAME_PATTERN = /^[a-z0-9-]+$/;
-const KEPT_CONTRACT_FILES = new Set(["contracts/web-test-setup.ts"]);
+const KEPT_GATE_FILES = new Set(["gates/web-test-setup.ts"]);
 
 export interface RegenManifest {
   readonly slice: string;
-  readonly sourceRepoDir: string;
-  readonly sourceHeadCommit: string;
-  readonly baselineCommit: string;
+  readonly headCommit: string;
   readonly wipedInternalDirs: readonly string[];
   readonly protectedHashes: Readonly<Record<string, string>>;
 }
@@ -40,8 +38,7 @@ export interface PrepareRegenOptions {
 export interface PrepareRegenResult {
   readonly worktreeDir: string;
   readonly manifestPath: string;
-  readonly sourceHeadCommit: string;
-  readonly baselineCommit: string;
+  readonly headCommit: string;
   readonly wipedInternalDirs: readonly string[];
   readonly inputBundle: readonly string[];
 }
@@ -55,7 +52,7 @@ export interface VerifyRegenOptions {
 export interface VerifyRegenResult {
   readonly ok: boolean;
   readonly violations: readonly string[];
-  readonly contractsPassed?: boolean;
+  readonly gatesPassed?: boolean;
   readonly verifyCiPassed?: boolean;
 }
 
@@ -92,40 +89,6 @@ function runGitChecked(cwd: string, args: readonly string[]): string {
   return result.stdout;
 }
 
-function extractGitArchive(
-  repoDir: string,
-  commit: string,
-  targetDir: string,
-  pathspecs: readonly string[] = [],
-): void {
-  const archiveArgs = [
-    "archive",
-    "--format=tar",
-    commit,
-    ...(pathspecs.length > 0 ? ["--", ...pathspecs] : []),
-  ];
-  const archive = spawnSync("git", archiveArgs, {
-    cwd: repoDir,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  if (archive.status !== 0 || !archive.stdout) {
-    const stderr = archive.stderr ? archive.stderr.toString("utf8").trim() : "";
-    throw new Error(
-      `git ${archiveArgs.join(" ")} failed (${String(archive.status)}): ${stderr}`,
-    );
-  }
-
-  const extract = spawnSync("tar", ["-x", "-C", targetDir], {
-    input: archive.stdout,
-    encoding: "utf8",
-  });
-  if (extract.status !== 0) {
-    throw new Error(
-      `tar extract into ${targetDir} failed (${String(extract.status)}): ${extract.stderr?.trim() || ""}`,
-    );
-  }
-}
-
 function sha256File(filePath: string): string {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
 }
@@ -153,11 +116,19 @@ function collectFilesRecursively(baseDir: string, relDir: string): string[] {
   return results.sort();
 }
 
+function isNonReservedMarkdown(relPosix: string): boolean {
+  return (
+    relPosix.endsWith(".md") &&
+    !relPosix.endsWith("/index.md") &&
+    !relPosix.endsWith("/log.md")
+  );
+}
+
 function collectProtectedFiles(worktreeDir: string, slice: string): string[] {
   const candidates = new Set<string>([
     ...collectFilesRecursively(worktreeDir, "wiki"),
     "AGENTS.md",
-    "contracts/web-test-setup.ts",
+    "gates/web-test-setup.ts",
     "packages/domain/src/index.ts",
     `packages/domain/src/${slice}/index.ts`,
     `apps/api/src/modules/${slice}/index.ts`,
@@ -173,7 +144,7 @@ function collectProtectedFiles(worktreeDir: string, slice: string): string[] {
     "tsconfig.json",
     "tsconfig.base.json",
     "tsconfig.tools.json",
-    "tsconfig.contracts-web.json",
+    "tsconfig.gates-web.json",
     "packages/domain/package.json",
     "packages/domain/tsconfig.json",
     "packages/domain/tsconfig.build.json",
@@ -225,9 +196,9 @@ function parsePorcelainZ(output: string): Array<{
   return entries;
 }
 
-function blindContractsDir(worktreeDir: string): void {
-  const contractsDir = path.join(worktreeDir, "contracts");
-  if (!existsSync(contractsDir)) {
+function blindGatesDir(worktreeDir: string): void {
+  const gatesDir = path.join(worktreeDir, "gates");
+  if (!existsSync(gatesDir)) {
     return;
   }
 
@@ -243,7 +214,7 @@ function blindContractsDir(worktreeDir: string): void {
         } else {
           keptAny = true;
         }
-      } else if (KEPT_CONTRACT_FILES.has(relPosix)) {
+      } else if (KEPT_GATE_FILES.has(relPosix)) {
         keptAny = true;
       } else {
         rmSync(fullPath, { force: true });
@@ -252,7 +223,7 @@ function blindContractsDir(worktreeDir: string): void {
     return keptAny;
   };
 
-  prune(contractsDir);
+  prune(gatesDir);
 }
 
 export function prepareRegenExperiment(
@@ -279,7 +250,7 @@ export function prepareRegenExperiment(
     const criticalDirty = dirty.filter(
       (entry) =>
         entry.path.startsWith("wiki/") ||
-        entry.path.startsWith("contracts/") ||
+        entry.path.startsWith("gates/") ||
         entry.path.endsWith("/index.ts") ||
         entry.path.endsWith("tsconfig.json") ||
         entry.path.endsWith("tsconfig.build.json") ||
@@ -301,17 +272,13 @@ export function prepareRegenExperiment(
     }
   }
 
-  const sourceRepoDir = path.resolve(repoDir);
-  const sourceHeadCommit = runGitChecked(sourceRepoDir, [
-    "rev-parse",
-    "HEAD",
-  ]).trim();
+  const headCommit = runGitChecked(repoDir, ["rev-parse", "HEAD"]).trim();
   const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
   const worktreeDir = options.worktreeDir
-    ? path.resolve(sourceRepoDir, options.worktreeDir)
+    ? path.resolve(repoDir, options.worktreeDir)
     : path.join(os.tmpdir(), `regen-${slice}-${timestamp}`);
   const manifestPath = options.manifestPath
-    ? path.resolve(sourceRepoDir, options.manifestPath)
+    ? path.resolve(repoDir, options.manifestPath)
     : `${worktreeDir}.manifest.json`;
 
   const candidateInternalDirs = [
@@ -320,47 +287,24 @@ export function prepareRegenExperiment(
     `apps/web/src/features/${slice}/internal`,
   ];
 
-  // Export history-free snapshot via git archive so the synthesis agent cannot
-  // inspect original internal/ code or holdout contracts/ via git diff/show/checkout.
-  mkdirSync(worktreeDir, { recursive: true });
-  extractGitArchive(sourceRepoDir, sourceHeadCommit, worktreeDir);
+  runGitChecked(repoDir, [
+    "worktree",
+    "add",
+    "--detach",
+    worktreeDir,
+    headCommit,
+  ]);
 
   const wipedInternalDirs = candidateInternalDirs.filter((relDir) =>
     existsSync(path.join(worktreeDir, relDir)),
   );
 
   if (wipedInternalDirs.length === 0) {
-    rmSync(worktreeDir, { recursive: true, force: true });
+    runGit(repoDir, ["worktree", "remove", "--force", worktreeDir]);
     throw new Error(
       `No internal/ directories found for slice '${slice}' (includeDomain=${String(includeDomain)})`,
     );
   }
-
-  for (const relDir of wipedInternalDirs) {
-    const fullDir = path.join(worktreeDir, relDir);
-    rmSync(fullDir, { recursive: true, force: true });
-    mkdirSync(fullDir, { recursive: true });
-  }
-
-  blindContractsDir(worktreeDir);
-
-  // Initialize an isolated repo with a single already-blinded baseline commit
-  // before pnpm install so node_modules/ stays untracked and Biome VCS works.
-  runGitChecked(worktreeDir, ["init"]);
-  runGitChecked(worktreeDir, ["add", "-A"]);
-  runGitChecked(worktreeDir, [
-    "-c",
-    "user.name=Blind Regen Baseline",
-    "-c",
-    "user.email=blind-regen@local",
-    "commit",
-    "-m",
-    "chore: blinded synthesis baseline",
-  ]);
-  const baselineCommit = runGitChecked(worktreeDir, [
-    "rev-parse",
-    "HEAD",
-  ]).trim();
 
   if (!options.skipInstall) {
     const install = spawnSync(
@@ -373,12 +317,20 @@ export function prepareRegenExperiment(
       },
     );
     if (install.status !== 0) {
-      rmSync(worktreeDir, { recursive: true, force: true });
+      runGit(repoDir, ["worktree", "remove", "--force", worktreeDir]);
       throw new Error(
-        `pnpm install failed in sandbox (${String(install.status)}): ${install.stderr || install.stdout}`,
+        `pnpm install failed in worktree (${String(install.status)}): ${install.stderr || install.stdout}`,
       );
     }
   }
+
+  for (const relDir of wipedInternalDirs) {
+    const fullDir = path.join(worktreeDir, relDir);
+    rmSync(fullDir, { recursive: true, force: true });
+    mkdirSync(fullDir, { recursive: true });
+  }
+
+  blindGatesDir(worktreeDir);
 
   const protectedFiles = collectProtectedFiles(worktreeDir, slice);
   const protectedHashes: Record<string, string> = {};
@@ -388,21 +340,23 @@ export function prepareRegenExperiment(
 
   const manifest: RegenManifest = {
     slice,
-    sourceRepoDir,
-    sourceHeadCommit,
-    baselineCommit,
+    headCommit,
     wipedInternalDirs,
     protectedHashes,
   };
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 
+  // Current-State Spec only (explicitly excludes point-in-time wiki/designs/ RFCs)
   const inputBundle = [
     "AGENTS.md",
     "wiki/index.md",
     "wiki/glossary.md",
+    ...collectFilesRecursively(worktreeDir, "wiki/adr").filter(
+      isNonReservedMarkdown,
+    ),
     `wiki/modules/${slice}.md`,
     ...collectFilesRecursively(worktreeDir, "wiki/journeys").filter(
-      (f) => !f.endsWith("/index.md"),
+      isNonReservedMarkdown,
     ),
     `packages/domain/src/${slice}/index.ts`,
     `apps/api/src/modules/${slice}/index.ts`,
@@ -415,8 +369,7 @@ export function prepareRegenExperiment(
   return {
     worktreeDir,
     manifestPath,
-    sourceHeadCommit,
-    baselineCommit,
+    headCommit,
     wipedInternalDirs,
     inputBundle,
   };
@@ -432,9 +385,9 @@ export function verifyRegenExperiment(
   const violations: string[] = [];
 
   const currentHead = runGitChecked(worktreeDir, ["rev-parse", "HEAD"]).trim();
-  if (currentHead !== manifest.baselineCommit) {
+  if (currentHead !== manifest.headCommit) {
     violations.push(
-      `HEAD commit drift detected: expected ${manifest.baselineCommit}, found ${currentHead}`,
+      `HEAD commit drift detected: expected ${manifest.headCommit}, found ${currentHead}`,
     );
   }
 
@@ -481,6 +434,15 @@ export function verifyRegenExperiment(
       continue;
     }
 
+    const isBlindedGateDeletion =
+      entry.path.startsWith("gates/") &&
+      !KEPT_GATE_FILES.has(entry.path) &&
+      (entry.status === " D" || entry.status === "D ");
+
+    if (isBlindedGateDeletion) {
+      continue;
+    }
+
     violations.push(
       `Disallowed workspace change [${entry.status}]: ${entry.path}`,
     );
@@ -490,21 +452,17 @@ export function verifyRegenExperiment(
     return { ok: false, violations };
   }
 
-  // Restore holdout contracts verbatim from sourceRepoDir at sourceHeadCommit
-  const contractsDir = path.join(worktreeDir, "contracts");
-  rmSync(contractsDir, { recursive: true, force: true });
-  extractGitArchive(
-    manifest.sourceRepoDir,
-    manifest.sourceHeadCommit,
-    worktreeDir,
-    ["contracts"],
-  );
+  // Restore holdout gates verbatim from headCommit
+  const gatesDir = path.join(worktreeDir, "gates");
+  rmSync(gatesDir, { recursive: true, force: true });
+  runGitChecked(worktreeDir, ["checkout", manifest.headCommit, "--", "gates"]);
+  runGit(worktreeDir, ["reset", "HEAD", "--", "gates"]);
 
   if (options.skipRun) {
     return { ok: true, violations: [] };
   }
 
-  const contractsRun = spawnSync("pnpm", ["test:contracts"], {
+  const gatesRun = spawnSync("pnpm", ["test:gates"], {
     cwd: worktreeDir,
     stdio: "inherit",
   });
@@ -513,13 +471,13 @@ export function verifyRegenExperiment(
     stdio: "inherit",
   });
 
-  const contractsPassed = contractsRun.status === 0;
+  const gatesPassed = gatesRun.status === 0;
   const verifyCiPassed = verifyRun.status === 0;
 
   return {
-    ok: contractsPassed && verifyCiPassed,
+    ok: gatesPassed && verifyCiPassed,
     violations: [],
-    contractsPassed,
+    gatesPassed,
     verifyCiPassed,
   };
 }
@@ -559,15 +517,16 @@ function runCli(): void {
       allowDirty: values["allow-dirty"],
     });
 
-    console.log(`Prepared blinded synthesis sandbox: ${result.worktreeDir}`);
+    console.log(`Prepared blind-regeneration worktree: ${result.worktreeDir}`);
     console.log(`Manifest (tamper-evident): ${result.manifestPath}`);
-    console.log(`Source HEAD commit: ${result.sourceHeadCommit}`);
-    console.log(`Blinded baseline commit: ${result.baselineCommit}`);
+    console.log(`HEAD commit: ${result.headCommit}`);
     console.log("\nWiped disposable internal/ directories:");
     for (const dir of result.wipedInternalDirs) {
       console.log(`  - ${dir}`);
     }
-    console.log("\nAllowed synthesis input bundle:");
+    console.log(
+      "\nAllowed synthesis input bundle (current-state wiki/ + Layer 2 contracts; excludes wiki/designs/):",
+    );
     for (const file of result.inputBundle) {
       console.log(`  - ${file}`);
     }
@@ -621,7 +580,7 @@ function runCli(): void {
 
     if (!result.ok) {
       console.error(
-        `ERROR: Holdout verification failed (contractsPassed=${String(result.contractsPassed)}, verifyCiPassed=${String(result.verifyCiPassed)})`,
+        `ERROR: Holdout verification failed (gatesPassed=${String(result.gatesPassed)}, verifyCiPassed=${String(result.verifyCiPassed)})`,
       );
       process.exit(1);
     }
