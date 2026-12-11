@@ -51,7 +51,7 @@ Every property in this section is non-negotiable legality verified by Layer 3 **
   - Immutable types `HealthState`, `ServiceCheck` (`{ name, state, detail? }`), and `HealthStatus` (`{ status, checkedAt, checks }`).
 - **Validation & Aggregation:**
   - `checkedAt` MUST be a valid ISO-8601 datetime string (not date-only or arbitrary date prose); invalid timestamps throw a non-empty plain-text `Error`.
-  - `ServiceCheck.name` MUST be a non-empty string; `detail` is optional (omitted when absent, never explicit `undefined`).
+  - `ServiceCheck.name` MUST be a non-empty string; `detail` is optional when omitted, and `parseHealthStatus` MUST reject payloads containing an explicit `detail: undefined` property by throwing a plain-text `Error` (matching `exactOptionalPropertyTypes`).
   - Aggregation precedence: any `"down"` check → `"down"`; else any `"degraded"` check → `"degraded"`; else `"ok"` (including an empty `checks` list).
   - `aggregateHealthReport` defensively copies the input `checks` array so caller mutation cannot alter the returned report.
   - `parseHealthStatus(input)` validates untrusted wire payloads at runtime, strips unrecognized keys from both the top-level payload and each check object, and throws a human-readable plain-text `Error` on schema mismatch (never raw serialized schema-library JSON).
