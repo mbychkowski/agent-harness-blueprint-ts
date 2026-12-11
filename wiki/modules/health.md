@@ -1,23 +1,85 @@
+---
+type: Module Spec
+title: Health Module
+description: Public domain aggregation, API probe orchestration, and web status display contract for service health checks.
+tags: [health, reference-slice, observability]
+status: stable
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T15:45:00Z" }
+verified:
+  - { by: "process:verify-ci", at: "2026-12-11T15:45:00Z" }
+sources:
+  - id: adr-001
+    resource: /adr/001-fallow-boundaries-zod-mini-and-contract-tests.md
+    title: "ADR 001: Fallow Boundaries, zod/mini, and In-Process Contract Tests"
+  - id: adr-002
+    resource: /adr/002-okf-v03-living-spec-and-layer-separation.md
+    title: "ADR 002: OKF v0.3 Living Spec and Layer Separation"
+x-blueprint-seams:
+  - packages/domain/src/health/index.ts
+  - apps/api/src/modules/health/index.ts
+  - apps/api/src/adapters/clock.ts
+  - apps/api/src/app.ts
+  - apps/web/src/api/client.ts
+  - apps/web/src/features/health/index.ts
+x-blueprint-oracles:
+  - contracts/health.contract.test.ts
+  - contracts/domain-purity.test.ts
+  - packages/domain/src/health/health-status.test.ts
+  - apps/api/src/modules/health/health.test.ts
+  - apps/api/src/app.test.ts
+  - apps/web/src/api/client.test.ts
+  - apps/web/src/features/health/health.test.tsx
+---
+
 # Health Module
 
-The `health` vertical slice serves as a runnable, copyable, and deletable template that exercises every guardrail defined in [ADR 002](../adr/002-fallow-boundaries-zod-mini-and-contract-tests.md).
+The `health` vertical slice defines the reference public contract for reporting and displaying service health across domain, API, and web layers.[^adr-001][^adr-002]
 
-## Workspace Footprint
+## Domain Contract (`@blueprint/domain`)
 
-- **Domain (`packages/domain/src/health/`):**
-  - Public [Module Seam](../glossary.md#module-seam): [index.ts](../../packages/domain/src/health/index.ts) exporting `HEALTH_ENDPOINT` (`"/api/health"`), `aggregateHealthReport()` (validating ISO-8601 `checkedAt`), `parseHealthStatus()`, and derived immutable domain types (`HealthStatus`, `HealthState`, `ServiceCheck`) backed by `zod/mini`.
-  - Private internals: [health-status.ts](../../packages/domain/src/health/internal/health-status.ts) encapsulating internal `zod/mini` schemas, payload parsing, and aggregation logic.
-  - Tested through `./index.ts` in [health-status.test.ts](../../packages/domain/src/health/health-status.test.ts).
-- **API (`apps/api/src/modules/health/`):**
-  - Public [Module Seam](../glossary.md#module-seam): [index.ts](../../apps/api/src/modules/health/index.ts) exporting `createHealthModule({ clock, probes, probeTimeoutMs })`.
-  - Private internals: [evaluate-health.ts](../../apps/api/src/modules/health/internal/evaluate-health.ts) executing probes with a timeout and safe generic error details (`"probe failed"` / `"probe timed out"`).
-  - Wired into [app.ts](../../apps/api/src/app.ts) at `GET HEALTH_ENDPOINT` (returning HTTP `200` for `ok`/`degraded`, HTTP `503` with a JSON `HealthStatus` payload for `down`, and a JSON `500` `onError` handler), booted with graceful `SIGINT`/`SIGTERM` shutdown in [server.ts](../../apps/api/src/server.ts) and fail-fast `PORT` validation in [env.ts](../../apps/api/src/env.ts). Tested in [health.test.ts](../../apps/api/src/modules/health/health.test.ts) and [app.test.ts](../../apps/api/src/app.test.ts) using [clock.fake.ts](../../apps/api/src/adapters/clock.fake.ts).
-- **Web (`apps/web/src/features/health/`):**
-  - Public seam: [index.ts](../../apps/web/src/features/health/index.ts) exporting `HealthPanel`.
-  - Private internals: [HealthPanel.tsx](../../apps/web/src/features/health/internal/HealthPanel.tsx) (cancels in-flight requests via `AbortController` on unmount) and [StatusBadge.tsx](../../apps/web/src/features/health/internal/StatusBadge.tsx).
-  - Fetches via [client.ts](../../apps/web/src/api/client.ts) (`HealthApiClient`, validating JSON content-type on both `200` and `503` responses with `parseHealthStatus()`), tested in [client.test.ts](../../apps/web/src/api/client.test.ts) and [health.test.tsx](../../apps/web/src/features/health/health.test.tsx).
-- **End-to-End Contract:** Verified in-process by [health.contract.test.ts](../../contracts/health.contract.test.ts), wiring `createHttpHealthApiClient` directly to `createApp().fetch`.
+- **Public Exports:** `HEALTH_ENDPOINT` (`"/api/health"`), `aggregateHealthReport(checks, checkedAt)`, `parseHealthStatus(input)`, and immutable types `HealthState` (`"ok" | "degraded" | "down"`), `ServiceCheck` (`{ name, state, detail? }`), and `HealthStatus` (`{ status, checkedAt, checks }`).
+- **Invariants:**
+  - `checkedAt` MUST be a valid ISO-8601 datetime string; invalid timestamps throw an `Error`.
+  - `ServiceCheck.name` MUST be a non-empty string; `detail` is optional (omitted when absent, never explicit `undefined`).
+  - Aggregation precedence: any `"down"` check → `"down"`; else any `"degraded"` check → `"degraded"`; else `"ok"` (including an empty `checks` list).
+  - `aggregateHealthReport` copies the input `checks` array so caller mutation cannot alter the returned report.
+  - `parseHealthStatus(input)` validates untrusted wire payloads at runtime and throws a descriptive `Error` on schema mismatch.
+
+## API Contract (`createHealthModule` & `GET /api/health`)
+
+- **Public Seam:** `createHealthModule({ clock, probes?, probeTimeoutMs? })` returns `{ getHealth(): Promise<HealthStatus> }`.
+- **Behavior & Edge Cases:**
+  - When `probes` is omitted or empty, runs a default `"api"` check reporting `state: "ok"` and `detail: "ready"`.
+  - Runs all configured probes concurrently and stamps `checkedAt` from `clock.now().toISOString()`.
+  - Each probe is bounded by `probeTimeoutMs` (default `5000` ms). A throwing or rejecting probe resolves to `{ name: "probe-<1-based-index>", state: "down", detail: "probe failed" }`; a timed-out probe resolves to `{ name: "probe-<1-based-index>", state: "down", detail: "probe timed out" }`.
+  - Raw probe error messages and stack traces MUST NOT leak into `detail`.
+  - Pending probe timers MUST be cleared once a probe settles so no dangling timers remain active.
+- **HTTP Transport (`GET HEALTH_ENDPOINT`):**
+  - Returns HTTP `200` `application/json` with `HealthStatus` for `"ok"` and `"degraded"`.
+  - Returns HTTP `503` `application/json` with `HealthStatus` for `"down"`.
+  - Unexpected unhandled errors (such as a failing `Clock`) return HTTP `500` `application/json` `{ "error": "Internal Server Error" }`.
+
+## Web Contract (`HealthApiClient` & `HealthPanel`)
+
+- **Client (`createHttpHealthApiClient`):**
+  - Requests `GET <baseUrl><HEALTH_ENDPOINT>` and forwards an optional `AbortSignal`.
+  - Validates `application/json` payloads via `parseHealthStatus()` on `2xx` responses and on `503` JSON responses.
+  - Rejects with a descriptive `Error` on non-JSON `2xx` responses, non-`503` error statuses (such as `500`), non-JSON `503` responses, or malformed payloads.
+- **UI (`HealthPanel`):**
+  - Renders a `"Service Health"` landmark with loading text (`"Checking service health..."`) while a request is in flight.
+  - Displays human-readable status labels (`"Healthy"`, `"Degraded"`, `"Down"` with `data-health-state`), `checkedAt`, and every check's `name`, `state`, and optional `detail`.
+  - Displays failure messages inside `role="alert"` on request or validation errors.
+  - Cancels in-flight requests on unmount and ignores abort rejections without triggering post-unmount state updates or console warnings.
+
+## Target SLOs
+
+- **Probe timeout ceiling:** Default per-probe budget `<= 5000 ms`.
+- **Failure isolation:** A single throwing or slow probe MUST NOT block healthy sibling probes from reporting within the timeout budget.
+- **Zero-leakage invariant:** `0` raw exception details or stack traces exposed in HTTP payloads or UI alerts.
 
 ## Cloning or Removing
 
-Copy these three directories plus a matching `wiki/modules/<name>.md` (and link it from [wiki/modules/index.md](./index.md)) to scaffold a new vertical slice. Remove them together once application-specific modules exist so `pnpm wiki:lint:strict` stays green.
+Copy the three slice directories (`packages/domain/src/<name>`, `apps/api/src/modules/<name>`, `apps/web/src/features/<name>`), author a matching `wiki/modules/<name>.md` (and link it from [Modules Index](./index.md)), and bind `x-blueprint-seams` and `x-blueprint-oracles`. See the end-to-end flow in [Service Health Check](../journeys/health-check.md) and core terms in [Ubiquitous Glossary](../glossary.md#healthstatus).
+
+[^adr-001]: ADR 001: Fallow Boundaries, zod/mini, and In-Process Contract Tests
+[^adr-002]: ADR 002: OKF v0.3 Living Spec and Layer Separation

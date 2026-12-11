@@ -1,50 +1,63 @@
 ---
 name: wiki-author
-description: Update and validate the wiki/ knowledge base, introduce or refine ubiquitous domain concepts in wiki/glossary.md, write or deprecate ADRs in wiki/adr/, document or retire modules in wiki/modules/, and promote specs to wiki/designs/. Use when creating, editing, or retiring any file under wiki/, or when introducing, clarifying, or renaming domain concepts.
+description: Update and validate the OKF v0.3 wiki/ Living Spec bundle, refine ubiquitous domain vocabulary in wiki/glossary.md, write or deprecate ADRs in wiki/adr/, author pure public-seam specs in wiki/modules/ and end-to-end journeys in wiki/journeys/, and promote specs to wiki/designs/. Use when creating, editing, or retiring any file under wiki/, or when introducing, clarifying, or renaming domain concepts.
 ---
 
-# Wiki Authoring & Domain Modeling
+# Wiki Authoring & OKF v0.3 Living Spec Modeling
 
-Maintain `wiki/` as the single source of truth for ubiquitous language, durable architectural decisions, module contracts, and promoted design specs. Never create competing doc trees (`GLOSSARY.md`, `CONTEXT.md`, `docs/adr/`, `docs/designs/`).
+Maintain `wiki/` as a conformant **OKF v0.3** knowledge bundle (Layer 1 Living Spec) decoupled from disposable `internal/` implementation files. Never create competing doc trees (`GLOSSARY.md`, `CONTEXT.md`, `docs/adr/`, `docs/designs/`).
 
-## 1. Bundle Structure
+## 1. Bundle Topology & Canonical Concept Types
 
-| Path | Purpose |
-|---|---|
-| `wiki/index.md` | Root progressive-disclosure entrypoint linking top-level sections. |
-| `wiki/glossary.md` | Ubiquitous domain vocabulary (canonical names and tight definitions). |
-| `wiki/adr/` | Numbered Architecture Decision Records (`NNN-slug.md`) + `index.md`. |
-| `wiki/modules/` | Public module contracts (`<name>.md`) + `index.md`. |
-| `wiki/designs/` | Promoted design specs (`<slug>.md`) + `index.md`. |
+| Path | Role | Expected Frontmatter `type` |
+|---|---|---|
+| `wiki/index.md` | Bundle root (§8.1) | **No `type`** — requires `okf_version: "0.3"`, `title`, `description`, `license` |
+| `wiki/*/index.md` & `**/log.md` | Reserved directory index / log (§8, §9) | **No frontmatter allowed** |
+| `wiki/glossary.md` | Ubiquitous domain vocabulary | `Glossary` |
+| `wiki/adr/NNN-slug.md` | Architecture Decision Records | `ADR` |
+| `wiki/modules/<name>.md` | Pure public seam contracts, invariants, failure modes, SLOs | `Module Spec` |
+| `wiki/journeys/<slug>.md` | End-to-end actor goals, Web → API → Domain flows, outcomes, SLOs | `User Journey` |
+| `wiki/designs/<slug>.md` | Promoted design specifications | `Design Spec` |
+| Custom sections (e.g. `wiki/playbooks/`) | Downstream extensions / future `Attested Computation` (§10) | Any non-empty string (`strict` warns outside canonical set, never errors) |
 
-## 2. Active Domain Modeling (`wiki/glossary.md`)
+## 2. OKF v0.3 Frontmatter Rules
 
-- **Challenge drift:** When a prompt, spec, or code uses a term that conflicts with `wiki/glossary.md` (or uses fuzzy overloaded words like "account" or "item"), surface the ambiguity and pick one canonical term.
-- **Be opinionated and tight:** Write 1–2 sentence definitions focused on what the concept *is* in this workspace. Bold references to other glossary terms and list rejected synonyms under `_Avoid_:`.
-- **Avoid concurrent edits:** When running parallel agents, do not edit `wiki/glossary.md` or `wiki/index.md` concurrently — collect proposed changes into one pre-merge pass.
+Every non-reserved `.md` concept under `wiki/` starts with YAML 1.2 Core Schema frontmatter between `---` lines (no duplicate keys, no custom `!tags`):
 
-## 3. High-Bar ADRs (`wiki/adr/NNN-slug.md`)
+- **Required in `strict`:** `type`, `title`, `description`.
+- **Lifecycle (§5.4–§5.5):** `status: draft | stable | deprecated` (absent defaults to `stable`), `superseded_by: /path/to/replacement.md` (only valid with `status: deprecated`), optional `stale_after` (RFC 3339; omit when no review date is known — do not invent one).
+- **Provenance (§5.1):** `sources` list (`resource` required; optional `id`, `title`, `author`, `usage_count`, `last_modified`, `usage_window`) + optional top-level `usage_window: { from, to }`. Attribute body claims with `[^<source-id>]` footnotes and matching `[^<source-id>]: ...` definitions.
+- **Trust (§5.2–§5.3, §7):**
+  - `generated: { by: "<producer>/<version>" | "<scheme>:<id>", at: "<RFC3339>" }`
+  - `verified`: single `{ by, at }` mapping or list of mappings. A verification event is current iff `at >= generated.at` (or `generated.at` is absent).
+  - Actors use `<producer>/<version>` (e.g., `antigravity/gemini-4`) or `<scheme>:<id>` (`human:`, `team:`, `process:`). **Never fabricate a `human:<id>` verification event** without actual human review.
+- **Timestamps (§5):** Quote RFC 3339 `date-time` with offset (`"2026-12-11T15:45:00Z"`) or `full-date` (`"2026-12-11"`). Date-time values without a timezone offset are invalid.
 
-Write an ADR (3-digit sequential prefix, e.g. `003-postgres-write-model.md`) **only when all three are true**:
-1. **Hard to reverse** — meaningful cost to change later.
-2. **Surprising without context** — a future reader will ask *"why did they do it this way?"*
-3. **Result of a real trade-off** — genuine alternatives existed and one was chosen for specific reasons.
+## 3. Links, Bundle Boundary & Layer 2/3 Bindings
 
-Keep ADRs concise: `## Context` and `## Decision` (add `## Considered Options` or `## Consequences` only when non-obvious).
+- **Keep `wiki/` self-contained (§6):**
+  - Use **file-relative** Markdown links (`./...`, `../...`) in bodies so links work on GitHub, IDEs, and OKF consumers alike.
+  - Use **bundle-root-relative** (`/adr/...`, `/modules/...`) paths in frontmatter path fields (`superseded_by`, in-bundle `sources[].resource`).
+  - Never link outside `wiki/` (no `../../packages/...` or `file:` URIs).
+- **Bind Layer 2 & 3 via `x-blueprint-*` (§4.1):**
+  - `x-blueprint-seams`: repo-root-relative paths to public seams (`index.ts`, public adapters/clients, `app.ts` — never `internal/`, `*.test.*`, or `*.fake.*`).
+  - `x-blueprint-oracles`: repo-root-relative paths to deterministic test/contract oracles (never `internal/`).
+  - `x-blueprint-config`: repo-root-relative paths to architectural config/tooling files (never `internal/`).
+- **Zero `internal/` Leakage:** Never link or bind into `internal/`, never mention concrete `internal/` file paths in prose/inline code, and never mention `internal/` or private implementation mechanics in `wiki/modules/` or `wiki/journeys/`.
 
-**Retiring an ADR or design spec:** Never delete the file. Mark it `Deprecated` with a relative link to its superseding doc, explain why in the body, and update the section `index.md`.
+## 4. Active Domain Modeling & High-Bar ADRs
 
-## 4. Links & Module Coverage (Mechanically Checked)
+- **Glossary (`wiki/glossary.md`):** Challenge conflicting or overloaded terms early; write tight 1–2 sentence definitions and bold cross-references to other glossary terms. Avoid concurrent edits in parallel agent runs.
+- **High-Bar ADRs (`wiki/adr/NNN-slug.md`):** Write an ADR only when a decision is **hard to reverse**, **surprising without context**, and the **result of a real trade-off**. Retire superseded ADRs or specs by setting `status: deprecated` and `superseded_by` — never delete them in an active project.
 
-This skill bundles a zero-dependency validator at `.agents/skills/wiki-author/scripts/wiki-lint.ts` (`pnpm wiki:lint` / `pnpm wiki:lint:strict`):
+## 5. Spec-First Module Coverage & Pre-Merge Checklist
 
-- **File-relative links & `#heading` anchors:** Use **file-relative Markdown links** both within `wiki/` (`./modules/health.md`, `../glossary.md#module-seam`) and to real repository source files (`../../packages/domain/src/health/index.ts`) so `wiki-lint` catches broken paths and heading anchors on refactors. Never use `/`-prefixed links or links escaping the repository root.
-- **Module docs (`wiki/modules/<name>.md`):** Every top-level module directory under `packages/domain/src/<name>`, `apps/api/src/modules/<name>`, and `apps/web/src/features/<name>` must have a non-empty `wiki/modules/<name>.md` linked from `wiki/modules/index.md`, and every non-deprecated doc in `wiki/modules/` must match an existing module (checked by `pnpm wiki:lint:strict`).
-- **Deleted vs. replaced modules:** When a code module is deleted without replacement, delete `wiki/modules/<name>.md` and remove its link from `wiki/modules/index.md`. When a module is replaced or split, mark it `Status: Deprecated` with a link to the replacement.
+Validated mechanically by `.agents/skills/wiki-author/scripts/wiki-lint.ts` (`pnpm wiki:lint` / `pnpm wiki:lint:strict`):
 
-## 5. Pre-Merge Sync Checklist
-
-1. Promote approved design specs to `wiki/designs/<slug>.md`, and address any doc gaps surfaced by `/spec-audit`.
-2. Create or update affected docs (`modules/`, `glossary.md`, `adr/`, `designs/`) using file-relative links (including links to real source files).
-3. Update the matching directory `index.md` (and `wiki/index.md` if top-level navigation changed).
-4. Run `pnpm wiki:lint:strict` and fix any reported broken links, broken anchors, missing/empty/orphaned module docs, or missing index links.
+- **Spec-first lifecycle:** `status: draft` module specs are allowed before code exists; `status: stable` module specs require matching code under `packages/domain/src/<name>`, `apps/api/src/modules/<name>`, or `apps/web/src/features/<name>` plus `x-blueprint-seams` and `x-blueprint-oracles`; `status: deprecated` module specs remain valid after retired code is deleted.
+- **Non-blocking advisory warnings (§11.2):** `now >= stale_after` and `unverified` trust tiers emit `WARN` without failing CI.
+- **Pre-merge sync:**
+  1. Promote approved design specs to `wiki/designs/<slug>.md` and address `/spec-audit` findings.
+  2. Update affected `wiki/` concepts (`modules/`, `journeys/`, `glossary.md`, `adr/`, `designs/`) with accurate `x-blueprint-*` bindings and `generated` timestamps.
+  3. Update matching directory `index.md` files (no frontmatter) and `wiki/index.md` if top-level navigation changed.
+  4. Run `pnpm wiki:lint:strict` and fix all reported errors (and review any warnings).

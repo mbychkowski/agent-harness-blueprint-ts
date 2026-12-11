@@ -17,13 +17,13 @@ Use before promoting a draft spec to `wiki/designs/<slug>.md`. Spawn a fresh rea
 
 - `AGENTS.md`
 - `wiki/index.md` and `wiki/glossary.md`
-- Relevant `wiki/adr/*.md` and `wiki/modules/*.md`
+- Relevant `wiki/adr/*.md`, `wiki/modules/*.md`, and `wiki/journeys/*.md`
 - The draft spec file (wherever the draft lives)
 
 Audit criteria:
-1. **Unambiguous seams & contracts:** Public `index.ts` seams, transport contracts, invariants, and failure modes are explicit and free of hidden cross-module coupling.
-2. **Glossary & ADR alignment:** Terminology matches `wiki/glossary.md` and proposed design does not conflict with existing `wiki/adr/*.md` decisions.
-3. **Seam-level testability:** Acceptance criteria can be verified through public `index.ts` seams using explicit adapter fakes without importing `/internal/` or mocking collaborators.
+1. **Unambiguous seams & contracts:** Public `index.ts` seams, transport contracts, invariants, failure modes, and `x-blueprint-*` bindings are explicit and free of hidden cross-module coupling or `internal/` implementation leaks.
+2. **OKF v0.3, Glossary & ADR alignment:** Terminology matches `wiki/glossary.md`, proposed design complies with OKF v0.3 bundle rules (self-contained links, no frontmatter on subdirectory `index.md`, honest trust metadata), and does not conflict with `wiki/adr/*.md`.
+3. **Seam-level testability:** Acceptance criteria can be verified primarily through public `index.ts` seams and `contracts/` oracles using explicit adapter fakes (permitting targeted unit tests on complex pure internal helpers only when testing through `index.ts` would obscure edge cases, per `AGENTS.md` and `ADR 001`).
 
 Output: prioritized blocking gaps and concrete spec edits.
 
@@ -34,12 +34,12 @@ Use after implementation and before the final `wiki-author` sync. Spawn a fresh 
 - `AGENTS.md`
 - `wiki/index.md` and `wiki/glossary.md`
 - Promoted spec `wiki/designs/<slug>.md`
-- Affected `wiki/modules/*.md` and `wiki/adr/*.md`
+- Affected `wiki/modules/*.md`, `wiki/journeys/*.md`, and `wiki/adr/*.md`
 - Full branch diff (`git diff main...HEAD`)
 
 Audit criteria:
 1. **Spec drift:** Missing acceptance criteria, behavioral or contract drift from `wiki/designs/<slug>.md`, or silent scope creep.
-2. **Boundary & test anti-patterns:** Impure domain logic, leaked internals, tautological assertions, or implementation-coupled tests beyond what static `fallow architecture` catches.
-3. **Wiki sync completeness:** Missing `wiki/` updates (`glossary.md`, `modules/`, `adr/`, `index.md`) and any issues reported by `pnpm wiki:lint:strict`.
+2. **Boundary & test anti-patterns:** Impure domain logic, leaked internals, Layer 1 `internal/` references or implementation leaks in `wiki/modules/` or `wiki/journeys/`, tautological assertions, or implementation-coupled tests beyond what static `fallow architecture` and `wiki-lint.ts` catch.
+3. **OKF v0.3 & wiki sync completeness:** Missing `wiki/` updates (`glossary.md`, `modules/`, `journeys/`, `adr/`, `index.md`), fabricated `human:` verification entries, stale `x-blueprint-*` bindings, and any issues reported by `pnpm wiki:lint:strict`.
 
 Output: crisp pass/fail audit with exact `file:line` citations and required follow-ups.

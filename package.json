@@ -31,7 +31,8 @@
     "jsdom": "^26.1.0",
     "lefthook": "^1.11.15",
     "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "yaml": "^2.9.1"
   },
   "packageManager": "pnpm@12.22.0",
   "engines": {
