@@ -59,13 +59,15 @@ const CORE_YAML_TAGS = new Set([
   "tag:yaml.org,2002:map",
 ]);
 
-const INLINE_LINK_OR_IMAGE_PATTERN =
-  /!?\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const INLINE_LINK_PATTERN = /(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+const IMAGE_PATTERN = /!\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 const REF_LINK_DEF_PATTERN = /^\[([^^\]][^\]]*)\]:\s*<?([^>\s]+)>?/gm;
 const HEADING_PATTERN = /^#{1,6}\s+(.+?)\s*#*$/gm;
 const FOOTNOTE_REF_PATTERN = /\[\^([^\s\]]+)\](?!:)/g;
 const FOOTNOTE_DEF_PATTERN = /^\[\^([^\s\]]+)\]:/gm;
 const URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]+:/;
+const EXTERNAL_URL_PATTERN =
+  /(?!file:)\b[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s)>\]]+/gi;
 const INTERNAL_SEGMENT_PATTERN = /(?:^|\/)internal(?:\/|$)/i;
 const CONCRETE_INTERNAL_PATH_PATTERN =
   /(?:^|[\s`'(/])internal\/[A-Za-z0-9._-]/i;
@@ -220,10 +222,13 @@ function existsCaseSensitiveFile(
   baseDir: string,
   relPosixPath: string,
   dirCache: Map<string, Set<string>>,
+  allowDirectory = false,
 ): boolean {
   const segments = relPosixPath.split("/").filter((s) => s.length > 0);
   if (segments.length === 0) {
-    return false;
+    return (
+      allowDirectory && existsSync(baseDir) && statSync(baseDir).isDirectory()
+    );
   }
 
   let current = baseDir;
@@ -243,7 +248,8 @@ function existsCaseSensitiveFile(
   }
 
   try {
-    return statSync(current).isFile();
+    const stats = statSync(current);
+    return stats.isFile() || (allowDirectory && stats.isDirectory());
   } catch {
     return false;
   }
@@ -286,6 +292,10 @@ function stripFencedCode(markdown: string): string {
 
 function stripCode(markdown: string): string {
   return stripFencedCode(markdown).replace(/`[^`\n]+`/g, "");
+}
+
+function stripExternalUrls(markdown: string): string {
+  return markdown.replace(EXTERNAL_URL_PATTERN, "");
 }
 
 function slugifyHeading(heading: string): string {
@@ -476,6 +486,7 @@ function resolveInBundleTarget(
   options: {
     readonly warnOnLeadingSlash?: boolean;
     readonly warnings?: string[];
+    readonly allowDirectory?: boolean;
   } = {},
 ): ResolveInBundleResult {
   if (URI_SCHEME_PATTERN.test(rawTarget)) {
@@ -546,7 +557,14 @@ function resolveInBundleTarget(
     return { resolvedAbs: null, fragment };
   }
 
-  if (!existsCaseSensitiveFile(wikiDir, relToWiki, dirCache)) {
+  if (
+    !existsCaseSensitiveFile(
+      wikiDir,
+      relToWiki,
+      dirCache,
+      options.allowDirectory === true,
+    )
+  ) {
     errors.push(`${label}: broken ${kind} '${rawTarget}'`);
     return { resolvedAbs: null, fragment };
   }
@@ -1150,19 +1168,27 @@ function checkBodyLinksFootnotesAndInternals(
     return cached;
   };
 
-  const linkTargets: string[] = [];
-  for (const match of strippedAllCode.matchAll(INLINE_LINK_OR_IMAGE_PATTERN)) {
+  const bodyTargets: Array<{
+    readonly rawTarget: string;
+    readonly allowDirectory: boolean;
+  }> = [];
+  for (const match of strippedAllCode.matchAll(INLINE_LINK_PATTERN)) {
     if (match[1]) {
-      linkTargets.push(match[1]);
+      bodyTargets.push({ rawTarget: match[1], allowDirectory: true });
+    }
+  }
+  for (const match of strippedAllCode.matchAll(IMAGE_PATTERN)) {
+    if (match[1]) {
+      bodyTargets.push({ rawTarget: match[1], allowDirectory: false });
     }
   }
   for (const match of strippedAllCode.matchAll(REF_LINK_DEF_PATTERN)) {
     if (match[2]) {
-      linkTargets.push(match[2]);
+      bodyTargets.push({ rawTarget: match[2], allowDirectory: true });
     }
   }
 
-  for (const rawTarget of linkTargets) {
+  for (const { rawTarget, allowDirectory } of bodyTargets) {
     const { resolvedAbs, fragment } = resolveInBundleTarget(
       rawTarget,
       doc.filePath,
@@ -1172,13 +1198,14 @@ function checkBodyLinksFootnotesAndInternals(
       label,
       "link",
       errors,
-      { warnOnLeadingSlash: true, warnings },
+      { warnOnLeadingSlash: true, warnings, allowDirectory },
     );
 
     if (
       resolvedAbs &&
       fragment &&
       resolvedAbs.endsWith(".md") &&
+      statSync(resolvedAbs).isFile() &&
       !getSlugs(resolvedAbs).has(fragment.toLowerCase())
     ) {
       errors.push(`${label}: broken anchor '${rawTarget}'`);
@@ -1226,12 +1253,16 @@ function checkBodyLinksFootnotesAndInternals(
   ) {
     const firstSegment = doc.relPosix.split("/")[0];
     if (firstSegment === "modules" || firstSegment === "journeys") {
-      if (ANY_INTERNAL_DIR_PATTERN.test(doc.body)) {
+      if (ANY_INTERNAL_DIR_PATTERN.test(stripExternalUrls(doc.body))) {
         errors.push(
           `${label}: module and journey specs must not reference 'internal/'`,
         );
       }
-    } else if (CONCRETE_INTERNAL_PATH_PATTERN.test(stripFencedCode(doc.body))) {
+    } else if (
+      CONCRETE_INTERNAL_PATH_PATTERN.test(
+        stripExternalUrls(stripFencedCode(doc.body)),
+      )
+    ) {
       errors.push(
         `${label}: concrete 'internal/<file>' path reference is forbidden in wiki/`,
       );
@@ -1250,11 +1281,54 @@ function hasNonEmptyBindingArray(
   return Array.isArray(value) && value.length > 0;
 }
 
+function extractIndexLinkedTargets(
+  indexDoc: ParsedDocument,
+  wikiDir: string,
+): Set<string> {
+  const indexBody = stripCode(indexDoc.body);
+  const indexDir = path.dirname(indexDoc.filePath);
+  const rawTargets: string[] = [];
+
+  for (const match of indexBody.matchAll(INLINE_LINK_PATTERN)) {
+    if (match[1]) {
+      rawTargets.push(match[1]);
+    }
+  }
+  for (const match of indexBody.matchAll(REF_LINK_DEF_PATTERN)) {
+    if (match[2]) {
+      rawTargets.push(match[2]);
+    }
+  }
+
+  const linkedTargets = new Set<string>();
+  for (const rawTarget of rawTargets) {
+    if (URI_SCHEME_PATTERN.test(rawTarget) || rawTarget.startsWith("#")) {
+      continue;
+    }
+    const [targetPath = ""] = rawTarget.split("#");
+    if (!targetPath) {
+      continue;
+    }
+    try {
+      const decoded = decodeURIComponent(targetPath);
+      const resolved = decoded.startsWith("/")
+        ? path.resolve(wikiDir, decoded.slice(1))
+        : path.resolve(indexDir, decoded);
+      linkedTargets.add(resolved);
+    } catch {
+      // Malformed URI already reported by body link check
+    }
+  }
+
+  return linkedTargets;
+}
+
 function checkStrictCoverage(
   rootDir: string,
   wikiDir: string,
   docsByPath: ReadonlyMap<string, ParsedDocument>,
   errors: string[],
+  warnings: string[],
 ): void {
   // Rule 22: Spec-first module coverage
   const codeModules = new Set<string>();
@@ -1276,140 +1350,146 @@ function checkStrictCoverage(
     const parsedDoc = docsByPath.get(docPath);
     if (!parsedDoc) {
       errors.push(`wiki/modules/${name}.md: missing doc for module '${name}'`);
-    } else if (!hasHeadingAndBodyContent(parsedDoc.body)) {
+      continue;
+    }
+    if (!hasHeadingAndBodyContent(parsedDoc.body)) {
       errors.push(
         `wiki/modules/${name}.md: module doc must contain a heading and body content`,
       );
     }
-  }
-
-  if (existsSync(modulesWikiDir) && statSync(modulesWikiDir).isDirectory()) {
-    for (const entry of readdirSync(modulesWikiDir, { withFileTypes: true })) {
-      if (
-        !entry.isFile() ||
-        !entry.name.endsWith(".md") ||
-        entry.name.startsWith(".") ||
-        RESERVED_FILENAMES.has(entry.name)
-      ) {
-        continue;
-      }
-      const name = entry.name.slice(0, -3);
-      const docPath = path.join(modulesWikiDir, entry.name);
-      const parsedDoc = docsByPath.get(docPath);
-      if (!parsedDoc) {
-        continue;
-      }
-      if (parsedDoc.effectiveStatus === "stable") {
-        if (!codeModules.has(name)) {
-          errors.push(
-            `wiki/modules/${entry.name}: orphaned stable module doc (no matching code module '${name}')`,
-          );
-        }
-        if (
-          !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-seams")
-        ) {
-          errors.push(
-            `wiki/modules/${entry.name}: stable Module Spec requires at least one x-blueprint-seams entry`,
-          );
-        }
-        if (
-          !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-oracles")
-        ) {
-          errors.push(
-            `wiki/modules/${entry.name}: stable Module Spec requires at least one x-blueprint-oracles entry`,
-          );
-        }
-      }
+    if (parsedDoc.effectiveStatus === "deprecated") {
+      errors.push(
+        `wiki/modules/${name}.md: active code module '${name}' cannot have status 'deprecated'`,
+      );
+    } else if (parsedDoc.effectiveStatus === "draft") {
+      warnings.push(
+        `wiki/modules/${name}.md: active code module '${name}' is still marked status 'draft'`,
+      );
     }
   }
 
-  // Rule 23: Stable journeys require oracle bindings
-  const journeysWikiDir = path.join(wikiDir, "journeys");
-  if (existsSync(journeysWikiDir) && statSync(journeysWikiDir).isDirectory()) {
-    for (const entry of readdirSync(journeysWikiDir, { withFileTypes: true })) {
-      if (
-        !entry.isFile() ||
-        !entry.name.endsWith(".md") ||
-        entry.name.startsWith(".") ||
-        RESERVED_FILENAMES.has(entry.name)
-      ) {
-        continue;
+  // Recursive module & journey concept checks (OKF §3 nested subdirectories)
+  for (const parsedDoc of docsByPath.values()) {
+    if (RESERVED_FILENAMES.has(path.basename(parsedDoc.filePath))) {
+      continue;
+    }
+    const segments = parsedDoc.relPosix.split("/");
+    const section = segments[0];
+
+    if (section === "modules" && parsedDoc.effectiveStatus === "stable") {
+      const moduleKey = (segments[1] ?? "").replace(/\.md$/, "");
+      if (!codeModules.has(moduleKey)) {
+        errors.push(
+          `wiki/${parsedDoc.relPosix}: orphaned stable module doc (no matching code module '${moduleKey}')`,
+        );
       }
-      const docPath = path.join(journeysWikiDir, entry.name);
-      const parsedDoc = docsByPath.get(docPath);
       if (
-        parsedDoc &&
-        parsedDoc.effectiveStatus === "stable" &&
+        !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-seams")
+      ) {
+        errors.push(
+          `wiki/${parsedDoc.relPosix}: stable Module Spec requires at least one x-blueprint-seams entry`,
+        );
+      }
+      if (
         !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-oracles")
       ) {
         errors.push(
-          `wiki/journeys/${entry.name}: stable User Journey requires at least one x-blueprint-oracles entry`,
+          `wiki/${parsedDoc.relPosix}: stable Module Spec requires at least one x-blueprint-oracles entry`,
         );
       }
     }
+
+    if (
+      section === "journeys" &&
+      parsedDoc.effectiveStatus === "stable" &&
+      !hasNonEmptyBindingArray(parsedDoc.frontmatter, "x-blueprint-oracles")
+    ) {
+      errors.push(
+        `wiki/${parsedDoc.relPosix}: stable User Journey requires at least one x-blueprint-oracles entry`,
+      );
+    }
   }
 
-  // Rule 24: Section indexes
+  // Rule 24: Recursive section indexes (supports inline + ref links, excludes images)
   for (const section of INDEXED_WIKI_SECTIONS) {
     const sectionDir = path.join(wikiDir, section);
-    if (!existsSync(sectionDir) || !statSync(sectionDir).isDirectory()) {
-      continue;
-    }
-
-    const docs = readdirSync(sectionDir, { withFileTypes: true })
+    const sectionDocs = [...docsByPath.values()]
       .filter(
-        (entry) =>
-          entry.isFile() &&
-          entry.name.endsWith(".md") &&
-          !entry.name.startsWith(".") &&
-          !RESERVED_FILENAMES.has(entry.name),
+        (doc) =>
+          doc.relPosix.startsWith(`${section}/`) &&
+          !RESERVED_FILENAMES.has(path.basename(doc.filePath)),
       )
-      .map((entry) => entry.name)
-      .sort();
+      .sort((a, b) => a.relPosix.localeCompare(b.relPosix));
 
-    if (docs.length === 0) {
+    if (sectionDocs.length === 0) {
       continue;
     }
 
-    const indexPath = path.join(sectionDir, "index.md");
-    const indexDoc = docsByPath.get(indexPath);
-    if (!indexDoc) {
+    const rootIndexPath = path.join(sectionDir, "index.md");
+    const rootIndexDoc = docsByPath.get(rootIndexPath);
+    if (!rootIndexDoc) {
       errors.push(
         `wiki/${section}/index.md: required section index is missing`,
       );
       continue;
     }
 
-    const indexBody = stripCode(indexDoc.body);
-    const linkedTargets = new Set<string>();
-    for (const match of indexBody.matchAll(INLINE_LINK_OR_IMAGE_PATTERN)) {
-      const rawTarget = match[1];
-      if (
-        !rawTarget ||
-        URI_SCHEME_PATTERN.test(rawTarget) ||
-        rawTarget.startsWith("#")
-      ) {
-        continue;
-      }
-      const [targetPath = ""] = rawTarget.split("#");
-      if (!targetPath) {
-        continue;
-      }
-      try {
-        const decoded = decodeURIComponent(targetPath);
-        const resolved = decoded.startsWith("/")
-          ? path.resolve(wikiDir, decoded.slice(1))
-          : path.resolve(sectionDir, decoded);
-        linkedTargets.add(resolved);
-      } catch {
-        // Malformed URI already reported by body link check
-      }
-    }
+    const rootLinked = extractIndexLinkedTargets(rootIndexDoc, wikiDir);
+    const dirIndexCache = new Map<string, Set<string>>();
+    const checkedSubdirLinks = new Set<string>();
 
-    for (const docName of docs) {
-      const docPath = path.join(sectionDir, docName);
-      if (!linkedTargets.has(docPath)) {
-        errors.push(`wiki/${section}/index.md: missing link to './${docName}'`);
+    for (const doc of sectionDocs) {
+      const docDir = path.dirname(doc.filePath);
+      if (docDir === sectionDir) {
+        const docName = path.basename(doc.filePath);
+        if (!rootLinked.has(doc.filePath)) {
+          errors.push(
+            `wiki/${section}/index.md: missing link to './${docName}'`,
+          );
+        }
+        continue;
+      }
+
+      // Nested concept inside wiki/<section>/<subdir>/...
+      const subdirIndexPath = path.join(docDir, "index.md");
+      const subdirIndexDoc = docsByPath.get(subdirIndexPath);
+      if (subdirIndexDoc) {
+        let subdirLinked = dirIndexCache.get(docDir);
+        if (!subdirLinked) {
+          subdirLinked = extractIndexLinkedTargets(subdirIndexDoc, wikiDir);
+          dirIndexCache.set(docDir, subdirLinked);
+        }
+        const docName = path.basename(doc.filePath);
+        if (!subdirLinked.has(doc.filePath)) {
+          const indexRel = toPosix(path.relative(wikiDir, subdirIndexPath));
+          errors.push(`wiki/${indexRel}: missing link to './${docName}'`);
+        }
+
+        // Also ensure parent directory index links this nested subdirectory or its index.md
+        if (!checkedSubdirLinks.has(docDir)) {
+          checkedSubdirLinks.add(docDir);
+          const relSubdir = toPosix(path.relative(sectionDir, docDir));
+          const topSubdir = path.join(
+            sectionDir,
+            relSubdir.split("/")[0] ?? "",
+          );
+          const topSubdirIndex = path.join(topSubdir, "index.md");
+          if (
+            !rootLinked.has(topSubdir) &&
+            !rootLinked.has(topSubdirIndex) &&
+            !rootLinked.has(docDir) &&
+            !rootLinked.has(subdirIndexPath)
+          ) {
+            errors.push(
+              `wiki/${section}/index.md: missing link to './${relSubdir}/'`,
+            );
+          }
+        }
+      } else if (!rootLinked.has(doc.filePath)) {
+        const relFromSection = toPosix(path.relative(sectionDir, doc.filePath));
+        errors.push(
+          `wiki/${section}/index.md: missing link to './${relFromSection}'`,
+        );
       }
     }
   }
@@ -1479,7 +1559,7 @@ export function lintWiki(
   }
 
   if (strict) {
-    checkStrictCoverage(rootDir, wikiDir, docsByPath, errors);
+    checkStrictCoverage(rootDir, wikiDir, docsByPath, errors, warnings);
   }
 
   return { errors, warnings };

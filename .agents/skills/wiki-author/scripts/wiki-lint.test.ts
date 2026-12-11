@@ -713,4 +713,177 @@ describe("wiki-lint (OKF v0.3)", () => {
       strict.errors.some((e) => e.startsWith("wiki/modules/upcoming.md:")),
     ).toBe(false);
   });
+
+  it("allows valid directory links in Markdown bodies (OKF §6.1 & §8) while keeping frontmatter path fields file-only", () => {
+    const root = createFixture({
+      "wiki/index.md": [
+        "---",
+        'okf_version: "0.3"',
+        "title: Dir Links",
+        "description: Tests OKF directory links.",
+        "license: MIT",
+        "---",
+        "",
+        "# Dir Links",
+        "",
+        "- [Modules Dir](./modules/)",
+        "- [Bare Dir](modules)",
+        "- [Case Mismatch Dir](./Modules/)",
+        "- [Glossary](./glossary.md)",
+      ].join("\n"),
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/modules/index.md": "# Modules\n",
+      "wiki/bad-frontmatter-dir.md": [
+        "---",
+        "type: Reference",
+        "title: Bad Dir Path Field",
+        "description: Frontmatter path field pointing to a directory.",
+        "status: draft",
+        "computation: /modules/",
+        "---",
+        "",
+        "# Bad",
+      ].join("\n"),
+    });
+
+    const { errors } = lintWiki(root);
+    expect(errors.some((e) => e.includes("'./modules/'"))).toBe(false);
+    expect(errors.some((e) => e.includes("'modules'"))).toBe(false);
+    expect(errors).toContain("wiki/index.md: broken link './Modules/'");
+    expect(errors).toContain(
+      "wiki/bad-frontmatter-dir.md: broken computation '/modules/'",
+    );
+  });
+
+  it("does not false-positive on external https:// URLs containing /internal/ while still catching local internal/ leaks", () => {
+    const root = createFixture({
+      "packages/domain/src/health/index.ts": "export {};\n",
+      "contracts/health.contract.test.ts": "export {};\n",
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/modules/index.md": "# Modules\n\n- [Health](./health.md)\n",
+      "wiki/modules/health.md": [
+        "---",
+        "type: Module Spec",
+        "title: Health",
+        "description: External URL with /internal/ path segment.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "process:verify-ci", at: "2026-12-11T10:00:00Z" }',
+        "x-blueprint-seams:",
+        "  - packages/domain/src/health/index.ts",
+        "x-blueprint-oracles:",
+        "  - contracts/health.contract.test.ts",
+        "---",
+        "",
+        "# Health",
+        "",
+        "See external [Runbook](https://docs.example.com/internal/runbook) and bare https://status.example.com/internal/checks.",
+      ].join("\n"),
+      "wiki/adr/index.md": "# ADRs\n\n- [001](./001-ext.md)\n",
+      "wiki/adr/001-ext.md": [
+        "---",
+        "type: ADR",
+        "title: 001 External URL",
+        "description: External URL in ADR.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "process:verify-ci", at: "2026-12-11T10:00:00Z" }',
+        "---",
+        "",
+        "# 001 External URL",
+        "",
+        "Reference: https://example.com/internal/guide.html",
+      ].join("\n"),
+    });
+
+    const result = lintWiki(root, { strict: true });
+    expect(result).toEqual({ errors: [], warnings: [] });
+  });
+
+  it("rejects deprecated docs shadowing active code modules, warns on draft docs with active code, checks nested concepts recursively, and supports reference-style index links without counting images", () => {
+    const root = createFixture({
+      "packages/domain/src/payments/index.ts": "export {};\n",
+      "packages/domain/src/search/index.ts": "export {};\n",
+      "wiki/index.md": VALID_ROOT_INDEX,
+      "wiki/glossary.md": VALID_GLOSSARY,
+      "wiki/modules/index.md": [
+        "# Modules",
+        "",
+        "- [Payments][payments-ref]",
+        "- ![Search Icon](./search.md)",
+        "",
+        "[payments-ref]: ./payments.md",
+      ].join("\n"),
+      // Active code module marked deprecated MUST fail strict
+      "wiki/modules/payments.md": [
+        "---",
+        "type: Module Spec",
+        "title: Payments",
+        "description: Deprecated doc shadowing live code.",
+        "status: deprecated",
+        "superseded_by: /modules/search.md",
+        "---",
+        "",
+        "# Payments",
+        "",
+        "Body.",
+      ].join("\n"),
+      // Active code module still in draft MUST warn in strict
+      "wiki/modules/search.md": [
+        "---",
+        "type: Module Spec",
+        "title: Search",
+        "description: Draft doc for live code.",
+        "status: draft",
+        "---",
+        "",
+        "# Search",
+        "",
+        "Body.",
+      ].join("\n"),
+      // Nested stable journey missing x-blueprint-oracles AND unlinked from index
+      "wiki/journeys/index.md": "# Journeys\n\n- [Billing](./billing/)\n",
+      "wiki/journeys/billing/index.md": "# Billing Journeys\n",
+      "wiki/journeys/billing/checkout.md": [
+        "---",
+        "type: User Journey",
+        "title: Nested Checkout",
+        "description: Nested journey missing oracle binding and index link.",
+        "status: stable",
+        'generated: { by: "antigravity/gemini-4", at: "2026-12-11T10:00:00Z" }',
+        'verified: { by: "human:reviewer", at: "2026-12-11T10:00:00Z" }',
+        "---",
+        "",
+        "# Nested Checkout",
+        "",
+        "Journey steps.",
+      ].join("\n"),
+    });
+
+    const strict = lintWiki(root, { strict: true });
+    // Reference-style link in modules/index.md satisfies payments.md
+    expect(strict.errors).not.toContain(
+      "wiki/modules/index.md: missing link to './payments.md'",
+    );
+    // Image embed ![](...) MUST NOT satisfy index link for search.md
+    expect(strict.errors).toContain(
+      "wiki/modules/index.md: missing link to './search.md'",
+    );
+    // Active code module with status: deprecated errors in strict
+    expect(strict.errors).toContain(
+      "wiki/modules/payments.md: active code module 'payments' cannot have status 'deprecated'",
+    );
+    // Active code module with status: draft warns in strict
+    expect(strict.warnings).toContain(
+      "wiki/modules/search.md: active code module 'search' is still marked status 'draft'",
+    );
+    // Nested stable journey is caught recursively for oracle + index coverage
+    expect(strict.errors).toContain(
+      "wiki/journeys/billing/checkout.md: stable User Journey requires at least one x-blueprint-oracles entry",
+    );
+    expect(strict.errors).toContain(
+      "wiki/journeys/billing/index.md: missing link to './checkout.md'",
+    );
+  });
 });

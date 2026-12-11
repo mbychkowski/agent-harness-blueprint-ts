@@ -68,14 +68,14 @@ The `health` vertical slice defines the reference public contract for reporting 
 - **UI (`HealthPanel`):**
   - Renders a `"Service Health"` landmark with loading text (`"Checking service health..."`) while a request is in flight.
   - Displays human-readable status labels (`"Healthy"`, `"Degraded"`, `"Down"` with `data-health-state`), `checkedAt`, and every check's `name`, `state`, and optional `detail`.
-  - Displays failure messages inside `role="alert"` on request or validation errors.
+  - Displays the client-side fetch or validation `Error.message` (falling back to `"Failed to load health status"` for non-`Error` throws) inside `role="alert"` on request or validation errors.
   - Cancels in-flight requests on unmount and ignores abort rejections without triggering post-unmount state updates or console warnings.
 
 ## Target SLOs
 
 - **Probe timeout ceiling:** Default per-probe budget `<= 5000 ms`.
 - **Failure isolation:** A single throwing or slow probe MUST NOT block healthy sibling probes from reporting within the timeout budget.
-- **Zero-leakage invariant:** `0` raw exception details or stack traces exposed in HTTP payloads or UI alerts.
+- **Zero-leakage invariant:** `0` raw backend probe exception messages or stack traces exposed in HTTP payloads (and therefore never propagated into UI alerts).
 
 ## Cloning or Removing
 

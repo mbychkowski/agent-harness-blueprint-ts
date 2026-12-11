@@ -13,7 +13,6 @@ x-blueprint-config:
   - lefthook.yml
 x-blueprint-oracles:
   - contracts/domain-purity.test.ts
-  - contracts/health.contract.test.ts
 ---
 
 # 001: Fallow Boundaries, `zod/mini`, and In-Process Contract Tests

@@ -8,9 +8,8 @@ generated: { by: "antigravity/gemini-4", at: "2026-12-11T15:45:00Z" }
 verified:
   - { by: "process:verify-ci", at: "2026-12-11T15:45:00Z" }
 x-blueprint-seams:
-  - packages/domain/src/health/index.ts
+  - packages/domain/src/index.ts
   - apps/api/src/adapters/clock.ts
-  - apps/web/src/api/client.ts
 ---
 
 # Ubiquitous Glossary
