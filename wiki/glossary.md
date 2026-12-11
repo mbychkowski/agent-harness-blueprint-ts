@@ -4,9 +4,9 @@ title: Ubiquitous Glossary
 description: Canonical vocabulary for domain concepts, Layer 2 contracts, Layer 1 living specifications, and Layer 3 deterministic gates in this workspace.
 tags: [glossary, ubiquitous-language, architecture]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T17:20:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T22:40:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T17:20:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T22:40:00Z" }
 x-blueprint-contracts:
   - packages/domain/src/index.ts
   - apps/api/src/adapters/clock.ts
@@ -16,11 +16,11 @@ x-blueprint-contracts:
 
 ## Contract
 
-Layer 2 public surface — strongly typed APIs, wire schemas, data formats, public **Module Seams** (`index.ts`), and adapter interfaces — excluding all `internal/` files (even inside `packages/domain/`) and `*.fake.ts` test doubles.
+Layer 2 public surface — strongly typed APIs, wire schemas, data formats, public **Module Seams** (`contract.ts` + `index.ts`), and adapter interfaces — excluding all `internal/` files (even inside `packages/domain/`) and `*.fake.ts` test doubles.
 
 ## Module Seam
 
-A kind of **Contract**: the narrow public entrypoint (`index.ts`) of a domain slice (`packages/domain/src/<name>/`), API module (`apps/api/src/modules/<name>/`), or web feature (`apps/web/src/features/<name>/`) that owns durable public types, constants, and factory/component signatures while hiding disposable implementation details under `internal/`, mechanically enforced by `.fallowrc.json` per [ADR 001](./adr/001-fallow-boundaries-zod-mini-and-contract-tests.md) and [ADR 003](./adr/003-deterministic-gates-and-durable-contracts.md).
+A kind of **Contract**: the narrow public entrypoint (`index.ts`) and pure-types/constants sibling (`contract.ts`) of a domain slice (`packages/domain/src/<name>/`), API module (`apps/api/src/modules/<name>/`), or web feature (`apps/web/src/features/<name>/`) that own durable public types, constants, and factory/component signatures while hiding disposable implementation details behind a single opaque default entrypoint under `internal/`, mechanically enforced by `.fallowrc.json` per [ADR 001](./adr/001-fallow-boundaries-zod-mini-and-contract-tests.md) and [ADR 003](./adr/003-deterministic-gates-and-durable-contracts.md).
 
 ## Deterministic Gate
 

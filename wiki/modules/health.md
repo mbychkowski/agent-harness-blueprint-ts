@@ -4,9 +4,9 @@ title: Health Module
 description: Public domain aggregation, API probe orchestration, and web status display contract for service health checks.
 tags: [health, reference-slice, observability]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T17:20:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T22:40:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T17:20:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T22:40:00Z" }
 sources:
   - id: adr-001
     resource: /adr/001-fallow-boundaries-zod-mini-and-contract-tests.md
@@ -18,11 +18,14 @@ sources:
     resource: /adr/003-deterministic-gates-and-durable-contracts.md
     title: "ADR 003: Deterministic Gates and Durable Layer 2 Contracts"
 x-blueprint-contracts:
+  - packages/domain/src/health/contract.ts
   - packages/domain/src/health/index.ts
+  - apps/api/src/modules/health/contract.ts
   - apps/api/src/modules/health/index.ts
   - apps/api/src/adapters/clock.ts
   - apps/api/src/app.ts
   - apps/web/src/api/client.ts
+  - apps/web/src/features/health/contract.ts
   - apps/web/src/features/health/index.ts
 x-blueprint-gates:
   - gates/domain-purity.test.ts

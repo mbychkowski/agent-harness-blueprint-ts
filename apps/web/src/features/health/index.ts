@@ -1,11 +1,8 @@
 import type { ReactNode } from "react";
 
-import type { HealthApiClient } from "../../api/client.ts";
-import { HealthPanelView } from "./internal/HealthPanel.tsx";
+import type { HealthPanelComponent, HealthPanelProps } from "./contract.ts";
+import healthPanelImpl from "./internal/index.ts";
 
-interface HealthPanelProps {
-  readonly client: HealthApiClient;
-}
+const impl: HealthPanelComponent = healthPanelImpl;
 
-export const HealthPanel: (props: HealthPanelProps) => ReactNode =
-  HealthPanelView;
+export const HealthPanel: (props: HealthPanelProps) => ReactNode = impl;

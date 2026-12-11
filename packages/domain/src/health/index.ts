@@ -1,31 +1,26 @@
-import {
-  buildHealthReport,
-  parseHealthPayload,
-} from "./internal/health-status.ts";
+import type {
+  HealthDomainContract,
+  HealthStatus,
+  ServiceCheck,
+} from "./contract.ts";
+import implementation from "./internal/index.ts";
 
-export const HEALTH_ENDPOINT = "/api/health" as const;
+export {
+  HEALTH_ENDPOINT,
+  type HealthState,
+  type HealthStatus,
+  type ServiceCheck,
+} from "./contract.ts";
 
-export type HealthState = "ok" | "degraded" | "down";
-
-export interface ServiceCheck {
-  readonly name: string;
-  readonly state: HealthState;
-  readonly detail?: string;
-}
-
-export interface HealthStatus {
-  readonly status: HealthState;
-  readonly checkedAt: string;
-  readonly checks: readonly ServiceCheck[];
-}
+const impl: HealthDomainContract = implementation;
 
 export function parseHealthStatus(input: unknown): HealthStatus {
-  return parseHealthPayload(input);
+  return impl.parseHealthStatus(input);
 }
 
 export function aggregateHealthReport(
   checks: readonly ServiceCheck[],
   checkedAt: string,
 ): HealthStatus {
-  return buildHealthReport(checks, checkedAt);
+  return impl.aggregateHealthReport(checks, checkedAt);
 }

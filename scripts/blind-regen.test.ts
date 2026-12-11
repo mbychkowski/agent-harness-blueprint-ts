@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -19,11 +20,12 @@ import {
 
 const cleanupDirs: string[] = [];
 
-function git(cwd: string, args: readonly string[]): void {
+function git(cwd: string, args: readonly string[]): string {
   const res = spawnSync("git", args, { cwd, encoding: "utf8" });
   if (res.status !== 0) {
     throw new Error(`git ${args.join(" ")} failed: ${res.stderr}`);
   }
+  return res.stdout;
 }
 
 function createTempRepo(): string {
@@ -43,19 +45,24 @@ function createTempRepo(): string {
     "wiki/modules/health.md": "# Health\n",
     "wiki/journeys/health-check.md": "# Health Check\n",
     "packages/domain/src/index.ts": "export * from './health/index.ts';\n",
-    "packages/domain/src/health/index.ts":
+    "packages/domain/src/health/contract.ts":
       "export const HEALTH_ENDPOINT = '/api/health';\n",
-    "packages/domain/src/health/internal/health-status.ts":
-      "export const impl = 1;\n",
+    "packages/domain/src/health/index.ts":
+      "export { HEALTH_ENDPOINT } from './contract.ts';\n",
+    "packages/domain/src/health/internal/index.ts":
+      "export default { secretDomainImpl: 'ORIGINAL_DOMAIN_SECRET' };\n",
     "apps/api/src/app.test.ts": "// shell unit test\n",
+    "apps/api/src/modules/health/contract.ts": "export type ApiContract = 1;\n",
     "apps/api/src/modules/health/index.ts": "export const apiSeam = 1;\n",
-    "apps/api/src/modules/health/internal/evaluate-health.ts":
-      "export const evalImpl = 1;\n",
+    "apps/api/src/modules/health/internal/index.ts":
+      "export default { secretApiImpl: 'ORIGINAL_API_SECRET' };\n",
+    "apps/web/src/features/health/contract.ts":
+      "export type WebContract = 1;\n",
     "apps/web/src/features/health/index.ts": "export const webSeam = 1;\n",
-    "apps/web/src/features/health/internal/HealthPanel.tsx":
-      "export const view = 1;\n",
+    "apps/web/src/features/health/internal/index.ts":
+      "export default { secretWebImpl: 'ORIGINAL_WEB_SECRET' };\n",
     "gates/web-test-setup.ts": "// setup only\n",
-    "gates/health.api.test.ts": "// holdout gate\n",
+    "gates/health.api.test.ts": "// holdout gate HOLDOUT_GATE_SECRET\n",
   };
 
   for (const [relPath, content] of Object.entries(files)) {
@@ -68,7 +75,7 @@ function createTempRepo(): string {
   git(dir, ["config", "user.email", "test@example.com"]);
   git(dir, ["config", "user.name", "Test"]);
   git(dir, ["add", "-A"]);
-  git(dir, ["commit", "-m", "initial"]);
+  git(dir, ["-c", "commit.gpgsign=false", "commit", "-m", "initial"]);
 
   return dir;
 }
@@ -80,7 +87,7 @@ afterEach(() => {
 });
 
 describe("blind-regen harness", () => {
-  it("wipes target internal/ dirs, blinds gates except web-test-setup.ts, excludes wiki/designs/ from inputBundle, and verifies clean synthesis", () => {
+  it("exports a history-free single-commit orphan workspace with zero leaked internal/ or gates/ objects, protects contracts, and restores holdout gates", () => {
     const repoDir = createTempRepo();
     const worktreeDir = path.join(
       mkdtempSync(path.join(os.tmpdir(), "blind-regen-wt-")),
@@ -102,20 +109,29 @@ describe("blind-regen harness", () => {
       "apps/api/src/modules/health/internal",
       "apps/web/src/features/health/internal",
     ]);
-    // Current-state ADRs are included (excluding index.md/log.md), while point-in-time wiki/designs/ RFCs are excluded
+    expect(prepared.baselineCommit).not.toBe(prepared.headCommit);
+
+    // Current-state ADRs + Layer 2 contract.ts/index.ts are included; wiki/designs/ is excluded
     expect(prepared.inputBundle).toContain("wiki/adr/001-baseline.md");
+    expect(prepared.inputBundle).toContain(
+      "packages/domain/src/health/contract.ts",
+    );
+    expect(prepared.inputBundle).toContain(
+      "apps/api/src/modules/health/contract.ts",
+    );
+    expect(prepared.inputBundle).toContain(
+      "apps/web/src/features/health/contract.ts",
+    );
     expect(prepared.inputBundle).not.toContain("wiki/adr/index.md");
     expect(prepared.inputBundle).not.toContain("wiki/adr/log.md");
     expect(
       prepared.inputBundle.some((f) => f.startsWith("wiki/designs/")),
     ).toBe(false);
 
+    // Working tree has wiped internal/ and blinded gates/
     expect(
       existsSync(
-        path.join(
-          worktreeDir,
-          "apps/api/src/modules/health/internal/evaluate-health.ts",
-        ),
+        path.join(worktreeDir, "apps/api/src/modules/health/internal/index.ts"),
       ),
     ).toBe(false);
     expect(existsSync(path.join(worktreeDir, "gates/health.api.test.ts"))).toBe(
@@ -125,29 +141,37 @@ describe("blind-regen harness", () => {
       true,
     );
 
+    // Physical git blindness: standalone .git dir, single orphan commit, clean diff/status,
+    // and zero leaked internal/ or blinded gates/ blobs anywhere in the git object store.
+    expect(statSync(path.join(worktreeDir, ".git")).isDirectory()).toBe(true);
+    expect(git(worktreeDir, ["rev-list", "--count", "HEAD"]).trim()).toBe("1");
+    expect(git(worktreeDir, ["status", "--porcelain"]).trim()).toBe("");
+    expect(git(worktreeDir, ["diff"]).trim()).toBe("");
+
+    const allObjects = git(worktreeDir, ["rev-list", "--all", "--objects"]);
+    expect(allObjects).not.toContain("gates/health.api.test.ts");
+    expect(allObjects).not.toContain("internal/index.ts");
+
+    const historyDump = git(worktreeDir, ["log", "-p", "--all"]);
+    expect(historyDump).not.toContain("ORIGINAL_DOMAIN_SECRET");
+    expect(historyDump).not.toContain("ORIGINAL_API_SECRET");
+    expect(historyDump).not.toContain("ORIGINAL_WEB_SECRET");
+    expect(historyDump).not.toContain("HOLDOUT_GATE_SECRET");
+
     // Simulate legitimate synthesis inside wiped internal/ dirs only
     writeFileSync(
-      path.join(
-        worktreeDir,
-        "packages/domain/src/health/internal/health-status.ts",
-      ),
-      "export const impl = 2;\n",
+      path.join(worktreeDir, "packages/domain/src/health/internal/index.ts"),
+      "export default { impl: 2 };\n",
       "utf8",
     );
     writeFileSync(
-      path.join(
-        worktreeDir,
-        "apps/api/src/modules/health/internal/evaluate-health.ts",
-      ),
-      "export const evalImpl = 2;\n",
+      path.join(worktreeDir, "apps/api/src/modules/health/internal/index.ts"),
+      "export default { evalImpl: 2 };\n",
       "utf8",
     );
     writeFileSync(
-      path.join(
-        worktreeDir,
-        "apps/web/src/features/health/internal/HealthPanel.tsx",
-      ),
-      "export const view = 2;\n",
+      path.join(worktreeDir, "apps/web/src/features/health/internal/index.ts"),
+      "export default { view: 2 };\n",
       "utf8",
     );
 
@@ -157,10 +181,10 @@ describe("blind-regen harness", () => {
       skipRun: true,
     });
     expect(verified).toEqual({ ok: true, violations: [] });
-    // Holdout gate was restored verbatim
+    // Holdout gate was restored verbatim from sourceRepoDir at headCommit
     expect(
       readFileSync(path.join(worktreeDir, "gates/health.api.test.ts"), "utf8"),
-    ).toBe("// holdout gate\n");
+    ).toBe("// holdout gate HOLDOUT_GATE_SECRET\n");
   });
 
   it("supports --no-domain while retaining the domain Layer 2 contract in inputBundle", () => {
@@ -184,19 +208,19 @@ describe("blind-regen harness", () => {
       "apps/web/src/features/health/internal",
     ]);
     expect(prepared.inputBundle).toContain(
+      "packages/domain/src/health/contract.ts",
+    );
+    expect(prepared.inputBundle).toContain(
       "packages/domain/src/health/index.ts",
     );
     expect(
       existsSync(
-        path.join(
-          worktreeDir,
-          "packages/domain/src/health/internal/health-status.ts",
-        ),
+        path.join(worktreeDir, "packages/domain/src/health/internal/index.ts"),
       ),
     ).toBe(true);
   });
 
-  it("rejects tampering to wiki/ (including wiki/designs/), Layer 2 contracts, untracked gates/ files, git mv renames, and git commits", () => {
+  it("rejects tampering to wiki/ (including wiki/designs/), Layer 2 contracts (contract.ts & index.ts), untracked gates/ files, git mv renames, and git commits", () => {
     const repoDir = createTempRepo();
     const worktreeDir = path.join(
       mkdtempSync(path.join(os.tmpdir(), "blind-regen-tamper-")),
@@ -221,6 +245,11 @@ describe("blind-regen harness", () => {
     writeFileSync(
       path.join(worktreeDir, "wiki/designs/stage-1.md"),
       "# Tampered Design\n",
+      "utf8",
+    );
+    writeFileSync(
+      path.join(worktreeDir, "apps/api/src/modules/health/contract.ts"),
+      "export type TamperedContract = 2;\n",
       "utf8",
     );
     writeFileSync(
@@ -257,6 +286,9 @@ describe("blind-regen harness", () => {
       "Protected file modified: wiki/designs/stage-1.md",
     );
     expect(tamperResult.violations).toContain(
+      "Protected file modified: apps/api/src/modules/health/contract.ts",
+    );
+    expect(tamperResult.violations).toContain(
       "Protected file modified: apps/api/src/modules/health/index.ts",
     );
     expect(
@@ -271,7 +303,13 @@ describe("blind-regen harness", () => {
     ).toBe(true);
 
     git(worktreeDir, ["add", "wiki/modules/health.md"]);
-    git(worktreeDir, ["commit", "-m", "tamper commit"]);
+    git(worktreeDir, [
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-m",
+      "tamper commit",
+    ]);
     const commitDrift = verifyRegenExperiment({
       worktreeDir,
       manifestPath,
@@ -283,11 +321,26 @@ describe("blind-regen harness", () => {
     ).toBe(true);
   });
 
-  it("rejects dirty Layer 1/2/3 source repo (including gates/) unless allowDirty is set and rejects invalid slices", () => {
+  it("rejects dirty Layer 1/2/3 source repo (including gates/ and contract.ts) unless allowDirty is set and rejects invalid slices", () => {
     const repoDir = createTempRepo();
     writeFileSync(
       path.join(repoDir, "gates/health.api.test.ts"),
       "// dirty gate\n",
+      "utf8",
+    );
+
+    expect(() =>
+      prepareRegenExperiment({
+        repoDir,
+        slice: "health",
+        skipInstall: true,
+      }),
+    ).toThrow(/uncommitted Layer 1\/2\/3 changes/);
+
+    git(repoDir, ["checkout", "--", "gates/health.api.test.ts"]);
+    writeFileSync(
+      path.join(repoDir, "apps/api/src/modules/health/contract.ts"),
+      "export type DirtyContract = 2;\n",
       "utf8",
     );
 
