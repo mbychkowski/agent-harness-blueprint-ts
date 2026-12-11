@@ -8,7 +8,7 @@ tags:
 status: stable
 generated:
   by: antigravity/gemini
-  at: "2026-12-11T01:58:02Z"
+  at: "2026-12-11T03:02:53Z"
 ---
 
 # Ubiquitous Glossary
@@ -19,7 +19,7 @@ Aggregate runtime health snapshot returned by the service (`"ok"`, `"degraded"`,
 
 ## Module Seam
 
-The narrow public entrypoint (`index.ts`) of a domain slice (`packages/domain/src/<name>/`), API module (`apps/api/src/modules/<name>/`), or web feature (`apps/web/src/features/<name>/`) that exposes stable types and factory/component contracts while hiding all private implementation details under `internal/`. Enforced mechanically by `.dependency-cruiser.cjs` as described in [ADR 001: Deep Module Boundaries](./adr/001-deep-module-boundaries.md).
+The narrow public entrypoint (`index.ts`) of a domain slice (`packages/domain/src/<name>/`), API module (`apps/api/src/modules/<name>/`), or web feature (`apps/web/src/features/<name>/`) that exposes stable types and factory/component contracts while hiding all private implementation details under `internal/`. Enforced mechanically by `.dependency-cruiser.cjs` as described in [ADR 002: Deep Module Boundaries and Zod Runtime Contracts](./adr/002-deep-module-boundaries-and-zod-contracts.md).
 
 ## Adapter Fake
 

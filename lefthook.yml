@@ -19,6 +19,8 @@ pre-push:
       run: pnpm typecheck
     deps-check:
       run: pnpm deps:check
+    deadcode:
+      run: pnpm deadcode
     test:
       run: pnpm test
     wiki-lint:

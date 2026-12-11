@@ -2,11 +2,11 @@
 
 A TypeScript starter blueprint preconfigured for agentic software engineering, combining:
 
-- **pnpm Monorepo (`packages/domain`, `apps/api`, `apps/web`)**: React 19 + Vite + Hono + strictly decoupled pure-TypeScript domain package.
+- **pnpm Monorepo (`packages/domain`, `apps/api`, `apps/web`)**: React 19 + Vite + Hono + strictly decoupled domain package with `zod`-validated runtime boundaries.
 - **Committed Repo-Owned Skills (`.agents/skills/`)**: Zero global writes and zero external skill-sync drift. Two small, conflict-free agent-invocable skills (`deep-tdd` and `wiki-author`) distilled for this workspace, plus manual `/spec-audit` and Day-0 `/bootstrap-agent-blueprint` slash skills.
 - **Structured `wiki/` Knowledge Base (OKF v0.3-compatible)**: Validated deterministically in pure TypeScript by `scripts/wiki-lint.ts` (zero Python or external network dependencies).
 - **Pragmatic 3-Tier Execution + Optional `.egm/` Planning**: Lightweight Tier 1/2 loops for everyday work, plus ephemeral `.egm/` specs, optional [Elephant–Goldfish Model (EGM)](https://github.com/google/elephant-goldfish-model) planning, and Cold Goldfish audits in [spec-audit](./.agents/skills/spec-audit/SKILL.md) for Tier-3 architectural changes.
-- **Mechanical Guardrails**: Biome v2, TypeScript Project References (`tsc -b --emitDeclarationOnly` + `tsconfig.tools.json`), `dependency-cruiser`, Vitest, Lefthook (`pre-commit` + parallel `pre-push`), and GitHub Actions CI.
+- **Mechanical Guardrails**: Biome v2 strict rules, TypeScript Project References (`tsc -b --emitDeclarationOnly` + `tsconfig.tools.json` + `@total-typescript/ts-reset`), `dependency-cruiser`, `fallow` dead-code analysis, Vitest with console hygiene enforcement, Lefthook (`pre-commit` + parallel `pre-push`), and GitHub Actions CI.
 
 ---
 

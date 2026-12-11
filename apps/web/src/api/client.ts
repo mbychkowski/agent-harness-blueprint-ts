@@ -1,4 +1,4 @@
-import type { HealthStatus } from "@blueprint/domain";
+import { type HealthStatus, parseHealthStatus } from "@blueprint/domain";
 
 export interface HealthApiClient {
   fetchHealth(): Promise<HealthStatus>;
@@ -11,7 +11,7 @@ export function createHttpHealthApiClient(baseUrl = ""): HealthApiClient {
       if (!response.ok) {
         throw new Error(`Health request failed with status ${response.status}`);
       }
-      return (await response.json()) as HealthStatus;
+      return parseHealthStatus(await response.json());
     },
   };
 }

@@ -5,6 +5,7 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
+.fallow/
 
 # Ephemeral planning drafts (approved specs promote to wiki/designs/)
 .egm/

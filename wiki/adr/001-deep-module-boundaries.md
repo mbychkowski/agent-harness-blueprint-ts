@@ -6,13 +6,16 @@ tags:
   - architecture
   - boundaries
   - dependency-cruiser
-status: stable
+status: deprecated
+superseded_by: /adr/002-deep-module-boundaries-and-zod-contracts.md
 generated:
   by: antigravity/gemini
-  at: "2026-12-11T01:58:02Z"
+  at: "2026-12-11T03:02:53Z"
 ---
 
 # 001: Deep Module Boundaries and Strict Domain Decoupling
+
+> **Deprecated:** Superseded by [ADR 002: Deep Module Boundaries and Zod Runtime Contracts](./002-deep-module-boundaries-and-zod-contracts.md), which carries forward all deep-module, seam-TDD, and web-to-api decoupling invariants while refining `packages/domain` with an explicit `zod`-only allowlist for shared runtime boundary validation and expanding the deterministic verification harness.
 
 ## Context
 

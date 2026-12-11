@@ -5,7 +5,7 @@ This repository uses a structured `wiki/` knowledge base, repo-owned skills in `
 ## 1. Architecture & Testing Invariants
 
 - **Deep Module Seams:** Expose a narrow public entrypoint in `index.ts` and hide private implementation files inside `internal/`.
-- **Pure Domain Package:** Keep `packages/domain` pure TypeScript with zero `node:`, `apps/`, or runtime npm imports.
+- **Pure Domain Package:** Keep `packages/domain` pure TypeScript with zero `node:`, `apps/`, or arbitrary runtime npm imports (only `zod` is allowlisted for shared runtime schemas per ADR 002).
 - **Strict Web-to-API Decoupling:** Never import `apps/api` from `apps/web` (not even `import type`). Share transport contracts via `@blueprint/domain`.
 - **Seam-Level Testing:** Test only public `index.ts` seams using explicit adapter fakes (e.g. `createFakeClock`, fake API clients). Never import non-`index.ts` slice files or `/internal/` from tests.
 - **Mechanical Enforcement:** Boundary rules are enforced by `.dependency-cruiser.cjs` and `pnpm verify:ci`.
@@ -32,5 +32,5 @@ This repository uses a structured `wiki/` knowledge base, repo-owned skills in `
 
 ## 4. Verification Gates
 
-- Fast local loop: `pnpm verify` (Biome, `tsc -b --emitDeclarationOnly` + `tsconfig.tools.json`, `dependency-cruiser`, Vitest, `wiki:lint`).
+- Fast local loop: `pnpm verify` (Biome, `tsc -b --emitDeclarationOnly` + `tsconfig.tools.json`, `dependency-cruiser`, `fallow`, Vitest, `wiki:lint`).
 - Full pre-merge / CI gate: `pnpm verify:ci` (adds strict module-to-wiki coverage and full production build).
