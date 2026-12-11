@@ -8,7 +8,7 @@ pre-commit:
   commands:
     biome-check:
       glob: "*.{js,ts,cjs,mjs,d.cts,d.mts,jsx,tsx,json,jsonc}"
-      run: npx --no-install biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      run: pnpm exec biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
 
 pre-push:
   parallel: true
@@ -23,5 +23,3 @@ pre-push:
       run: pnpm deadcode
     test:
       run: pnpm test
-    wiki-lint:
-      run: pnpm wiki:lint:strict

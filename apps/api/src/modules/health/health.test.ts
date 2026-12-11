@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createFakeClock } from "../../adapters/clock.ts";
+import { createFakeClock } from "../../adapters/clock.fake.ts";
 import { createHealthModule } from "./index.ts";
 
 describe("health module (public seam)", () => {
@@ -37,12 +37,18 @@ describe("health module (public seam)", () => {
         () => {
           throw new Error("timeout");
         },
+        () => {
+          throw new Error("connection reset");
+        },
       ],
     });
 
     const downReport = await failingHealth.getHealth();
     expect(downReport.status).toBe("down");
     expect(downReport.checkedAt).toBe("2026-12-09T10:30:05.000Z");
-    expect(downReport.checks[0]?.detail).toBe("timeout");
+    expect(downReport.checks).toEqual([
+      { name: "probe-1", state: "down", detail: "timeout" },
+      { name: "probe-2", state: "down", detail: "connection reset" },
+    ]);
   });
 });

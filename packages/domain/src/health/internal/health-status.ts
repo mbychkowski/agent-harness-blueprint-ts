@@ -13,7 +13,7 @@ export const ServiceCheckSchema = z
 export const HealthStatusSchema = z
   .object({
     status: HealthStateSchema,
-    checkedAt: z.string().min(1),
+    checkedAt: z.iso.datetime(),
     checks: z.array(ServiceCheckSchema).readonly(),
   })
   .readonly();
@@ -21,7 +21,6 @@ export const HealthStatusSchema = z
 export type HealthState = z.infer<typeof HealthStateSchema>;
 export type ServiceCheck = z.infer<typeof ServiceCheckSchema>;
 export type HealthStatus = z.infer<typeof HealthStatusSchema>;
-export type HealthReport = HealthStatus;
 
 export function parseHealthStatus(input: unknown): HealthStatus {
   const result = HealthStatusSchema.safeParse(input);

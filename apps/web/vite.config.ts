@@ -4,7 +4,7 @@ import { defaultClientConditions, defineConfig } from "vite";
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    conditions: ["@blueprint/source", ...defaultClientConditions],
+    conditions: ["source", ...defaultClientConditions],
   },
   server: {
     port: 5173,

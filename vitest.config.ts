@@ -52,9 +52,12 @@ export default defineConfig({
       },
       {
         test: {
-          name: "scripts",
-          root: "./scripts",
-          include: ["**/*.test.ts"],
+          name: "tools",
+          root: ".",
+          include: [
+            "vitest.setup.test.ts",
+            ".agents/skills/wiki-author/scripts/**/*.test.ts",
+          ],
           environment: "node",
           setupFiles: [consoleSetupFile],
         },

@@ -1,16 +1,10 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": {
-    "composite": false,
-    "noEmit": true,
-    "declaration": false,
-    "declarationMap": false,
-    "sourceMap": false
-  },
   "include": [
-    "scripts/**/*.ts",
+    ".agents/skills/wiki-author/scripts/**/*.ts",
     "vitest.config.ts",
     "vitest.setup.ts",
+    "vitest.setup.test.ts",
     "apps/web/vite.config.ts"
   ]
 }

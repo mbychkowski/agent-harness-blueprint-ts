@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch --conditions=@blueprint/source src/server.ts"
+    "dev": "tsx watch --conditions=source src/server.ts",
+    "start": "node dist/server.js"
   },
   "dependencies": {
     "@blueprint/domain": "workspace:*",

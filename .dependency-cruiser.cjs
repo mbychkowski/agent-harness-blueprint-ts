@@ -88,13 +88,13 @@ module.exports = {
     {
       name: "no-source-to-test-imports",
       comment:
-        "Production source files must never import test files or test setup.",
+        "Production source files must never import test files, fakes, or test setup.",
       severity: "error",
       from: {
-        pathNot: "(\\.test\\.tsx?$|/test-setup\\.ts$)",
+        pathNot: "(\\.test\\.tsx?$|\\.fake\\.ts$|/test-setup\\.ts$)",
       },
       to: {
-        path: "(\\.test\\.tsx?$|/test-setup\\.ts$)",
+        path: "(\\.test\\.tsx?$|\\.fake\\.ts$|/test-setup\\.ts$)",
       },
     },
     {
@@ -149,7 +149,7 @@ module.exports = {
     },
     enhancedResolveOptions: {
       exportsFields: ["exports"],
-      conditionNames: ["@blueprint/source", "import", "types", "default"],
+      conditionNames: ["source", "import", "types", "default"],
       mainFields: ["module", "main", "types", "typings"],
     },
   },
