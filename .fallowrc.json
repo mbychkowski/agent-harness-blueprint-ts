@@ -11,7 +11,6 @@
     "**/*.fake.ts",
     "**/reset.d.ts"
   ],
-  "ignorePatterns": [".egm/**"],
   "rules": {
     "unused-files": "error",
     "unused-exports": "error",

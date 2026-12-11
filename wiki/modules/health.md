@@ -5,8 +5,8 @@ The `health` vertical slice serves as a runnable, copyable, and deletable templa
 ## Workspace Footprint
 
 - **Domain (`packages/domain/src/health/`):**
-  - Public [Module Seam](../glossary.md#module-seam): `index.ts` exporting `aggregateHealthReport()`, `parseHealthStatus()`, Zod runtime schemas (`HealthStateSchema`, `ServiceCheckSchema`, `HealthStatusSchema` with ISO-8601 `checkedAt` validation), and derived immutable domain types (`HealthStatus`, `HealthState`, `ServiceCheck`) under the explicit `zod`-only allowlist in [ADR 001](../adr/001-deep-module-boundaries-and-zod-contracts.md).
-  - Private internals: `internal/health-status.ts` encapsulating schema definitions, payload parsing, and the private `aggregateHealthState` helper behind `aggregateHealthReport()`.
+  - Public [Module Seam](../glossary.md#module-seam): `index.ts` exporting `aggregateHealthReport()`, `parseHealthStatus()` (with ISO-8601 `checkedAt` validation), and derived immutable domain types (`HealthStatus`, `HealthState`, `ServiceCheck`) under the explicit `zod`-only allowlist in [ADR 001](../adr/001-deep-module-boundaries-and-zod-contracts.md).
+  - Private internals: `internal/health-status.ts` encapsulating internal Zod schemas, payload parsing, and the private `aggregateHealthState` helper behind `aggregateHealthReport()`.
   - Tested through `./index.ts` in `health-status.test.ts`.
 - **API (`apps/api/src/modules/health/`):**
   - Public [Module Seam](../glossary.md#module-seam): `index.ts` exporting `createHealthModule({ clock, probes })`.

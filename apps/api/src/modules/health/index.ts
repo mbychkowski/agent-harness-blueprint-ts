@@ -8,12 +8,12 @@ import {
 
 export type { HealthProbe };
 
-export interface HealthModuleDependencies {
+interface HealthModuleDependencies {
   readonly clock: Clock;
   readonly probes?: readonly HealthProbe[];
 }
 
-export interface HealthModule {
+interface HealthModule {
   getHealth(): Promise<HealthStatus>;
 }
 

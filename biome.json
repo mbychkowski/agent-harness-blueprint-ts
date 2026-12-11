@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/*.md", "!dist", "!**/dist", "!.egm"]
+    "includes": ["**", "!**/*.md", "!dist", "!**/dist"]
   },
   "formatter": {
     "enabled": true,

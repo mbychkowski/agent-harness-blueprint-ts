@@ -1,8 +1,8 @@
 import { z } from "zod";
 
-export const HealthStateSchema = z.enum(["ok", "degraded", "down"]);
+const HealthStateSchema = z.enum(["ok", "degraded", "down"]);
 
-export const ServiceCheckSchema = z
+const ServiceCheckSchema = z
   .object({
     name: z.string().min(1),
     state: HealthStateSchema,
@@ -10,7 +10,7 @@ export const ServiceCheckSchema = z
   })
   .readonly();
 
-export const HealthStatusSchema = z
+const HealthStatusSchema = z
   .object({
     status: HealthStateSchema,
     checkedAt: z.iso.datetime(),

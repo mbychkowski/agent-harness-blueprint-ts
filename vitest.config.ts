@@ -3,10 +3,6 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-const domainEntry = path.resolve(
-  import.meta.dirname,
-  "packages/domain/src/index.ts",
-);
 const consoleSetupFile = path.resolve(import.meta.dirname, "vitest.setup.ts");
 
 export default defineConfig({
@@ -23,8 +19,11 @@ export default defineConfig({
       },
       {
         resolve: {
-          alias: {
-            "@blueprint/domain": domainEntry,
+          conditions: ["source", "module", "node", "development|production"],
+        },
+        ssr: {
+          resolve: {
+            conditions: ["source", "module", "node", "development|production"],
           },
         },
         test: {
@@ -38,9 +37,7 @@ export default defineConfig({
       {
         plugins: [react()],
         resolve: {
-          alias: {
-            "@blueprint/domain": domainEntry,
-          },
+          conditions: ["source", "module", "browser", "development|production"],
         },
         test: {
           name: "web",

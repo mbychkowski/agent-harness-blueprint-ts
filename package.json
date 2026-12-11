@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "tsc -b tsconfig.build.json && pnpm --filter @blueprint/web build",
+    "build": "tsc -p packages/domain/tsconfig.build.json && tsc -p apps/api/tsconfig.build.json && pnpm --filter @blueprint/web build",
     "deadcode": "fallow dead-code --production",
     "deps:check": "depcruise --config .dependency-cruiser.cjs packages apps",
     "dev": "concurrently -k -n api,web -c cyan,magenta \"pnpm dev:api\" \"pnpm dev:web\"",

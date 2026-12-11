@@ -17,7 +17,7 @@ Design **deep modules** (substantial behavior behind a small `index.ts` interfac
 - **Testable interfaces by construction:**
   1. **Inject dependencies, don't instantiate them** (`createHealthModule({ clock, probes })`, not `new Date()` or `fetch()` buried inside).
   2. **Prefer pure computation returning results** over mutating inputs or hidden side effects (keep core rules in `packages/domain`).
-  3. **Use narrow, typed SDK-style ports** (`{ fetchHealth(): Promise<HealthStatus> }`) rather than generic `fetch(url, opts)` mocks that require conditional logic in tests.
+  3. **Use narrow, typed SDK-style ports** (`{ fetchHealth(): Promise<HealthStatus> }`) in feature/UI tests rather than generic `fetch(url, opts)` mocks (reserve `fetch` stubbing strictly for testing the HTTP adapter itself).
 
 ### Dependency Strategy When Deepening
 
@@ -34,7 +34,7 @@ When a new module seam is genuinely non-obvious, sketch 2–3 distinct candidate
 
 ## 2. Vertical-Slice TDD Loop
 
-1. **Confirm the public seam:** Check proposed exported names and contracts against `wiki/glossary.md`, challenging conflicting or overloaded domain terms before writing types or tests. For Tier-3 work, the promoted spec in `wiki/designs/<slug>.md` is the agreed seam contract; for interactive Tier-2 work with an unclear seam, agree on the public `index.ts` interface before writing tests.
+1. **Confirm the public seam:** Check proposed exported names and contracts against `wiki/glossary.md`, challenging conflicting or overloaded domain terms before writing types or tests. If a design spec exists in `wiki/designs/<slug>.md`, treat it as the agreed seam contract; otherwise, align on the public `index.ts` interface before writing tests.
 2. **Red -> Green -> Refactor in vertical slices:**
    - Write **one** failing test against the public `index.ts` seam describing observable behavior ("returns degraded when any check fails").
    - Write the minimal implementation to make it pass.
