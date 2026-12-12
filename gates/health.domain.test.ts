@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   aggregateHealthReport,
   HEALTH_ENDPOINT,
+  HEALTH_HTTP_STATUS,
+  HEALTH_STATES,
   parseHealthStatus,
   type ServiceCheck,
 } from "../packages/domain/src/health/index.ts";
@@ -26,8 +28,17 @@ function expectPlainTextError(fn: () => unknown): Error {
 }
 
 describe("health domain gate (public seam)", () => {
-  it("exports the canonical health endpoint path", () => {
+  it("exports canonical health endpoint, states, and HTTP status mappings", () => {
     expect(HEALTH_ENDPOINT).toBe("/api/health");
+    expect(HEALTH_STATES).toEqual(["ok", "degraded", "down"]);
+    expect(HEALTH_HTTP_STATUS).toEqual({
+      ok: 200,
+      degraded: 200,
+      down: 503,
+    });
+    for (const state of HEALTH_STATES) {
+      expect(typeof HEALTH_HTTP_STATUS[state]).toBe("number");
+    }
   });
 
   it("aggregates check precedence: ok < degraded < down", () => {

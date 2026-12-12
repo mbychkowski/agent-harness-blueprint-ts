@@ -40,11 +40,21 @@ Every non-reserved `.md` concept under `wiki/` starts with YAML 1.2 Core Schema 
   - Use **bundle-root-relative** (`/adr/...`, `/modules/...`) paths in frontmatter path fields (`superseded_by`, in-bundle `sources[].resource`).
   - Never link outside `wiki/` (no `../../packages/...` or `file:` URIs).
 - **Bind Layer 2 & 3 via `x-blueprint-*` (§4.1):**
-  - `x-blueprint-contracts`: repo-root-relative paths to Layer 2 public **Contracts** (`index.ts` seams, adapter interfaces, `app.ts`, `client.ts`, future DB/OpenAPI/Protobuf schemas — never `internal/`, `*.test.*`, or `*.fake.*`).
-  - `x-blueprint-gates`: repo-root-relative paths to Layer 3 **Deterministic Gates** (never `internal/`; in `strict` mode, non-deprecated `Module Spec` and `User Journey` entries MUST live under `gates/`).
+  - `x-blueprint-contracts`: repo-root-relative paths to Layer 2 public **Contracts** (`contract.ts`, `index.ts` seams, adapter interfaces, `app.ts`, `client.ts`, future DB/OpenAPI/Protobuf schemas — never `internal/`, `*.test.*`, or `*.fake.*`).
+  - `x-blueprint-gates`: repo-root-relative paths to Layer 3 **Deterministic Gates** (never `internal/`; in `strict` mode, non-deprecated `Module Spec` and `User Journey` entries MUST live under `gates/`). `x-blueprint-gates` remains strictly **binary legality checks** — reserve continuous quality, latency, UX, or SLO scoring for future Stage 4 OKF `Attested Computation` / outer-loop evals.
   - `x-blueprint-config`: repo-root-relative paths to architectural config/tooling files (never `internal/`).
   - Legacy `x-blueprint-seams` and `x-blueprint-oracles` keys are unconditionally rejected by `wiki-lint.ts`.
 - **Zero `internal/` Leakage:** Never link or bind into `internal/`, never mention concrete `internal/` file paths in prose/inline code, and never mention `internal/` or private implementation mechanics in `wiki/modules/` or `wiki/journeys/`.
+
+## 3a. Standard `Module Spec` Template (Legality vs. Design Freedom)
+
+Every `wiki/modules/<name>.md` (`type: Module Spec`) MUST explicitly separate gate-enforced legality from unconstrained design freedom:
+
+1. **`## Hard Invariants (Gate-Enforced)`:** Non-negotiable public contract exports, validation, security/redaction, concurrency, timer/unmount lifecycle, and WAI-ARIA accessibility properties that Layer 3 `gates/` MUST verify. Reference promoted Layer 2 `as const` exports rather than repeating magic literals. Every assertion in `gates/` must trace back here or to Layer 2.
+2. **`## Evolvable Behavior & Design Freedom (Non-Gated)`:** UI copy, state wording, loading phrasing/spinners, DOM layout/styling/private attributes, fallback wording, and private implementation or performance mechanics intentionally left unconstrained so blind synthesis and future Stage 4 outer-loop fitness checks can optimize freely without tripping brittle gates.
+3. **`## Target SLOs`** (and optional **`## Cloning or Removing`**): Quantitative latency/availability/safety targets reserved for telemetry and future Stage 4 `Attested Computation` attestations.
+
+Apply the same legality-vs-freedom split in `wiki/journeys/<slug>.md` so Observable Outcomes express behavioral, ARIA, and security properties rather than brittle UI copy.
 
 ## 4. Active Domain Modeling & High-Bar ADRs
 

@@ -1,12 +1,12 @@
 ---
 type: Module Spec
 title: Health Module
-description: Public domain aggregation, API probe orchestration, and web status display contract for service health checks.
+description: Public domain aggregation, API probe orchestration, and web status display contract for service health checks, separating gate-enforced hard invariants from evolvable design freedom.
 tags: [health, reference-slice, observability]
 status: stable
-generated: { by: "antigravity/gemini-4", at: "2026-12-11T22:40:00Z" }
+generated: { by: "antigravity/gemini-4", at: "2026-12-11T23:18:00Z" }
 verified:
-  - { by: "process:verify-ci", at: "2026-12-11T22:40:00Z" }
+  - { by: "process:verify-ci", at: "2026-12-11T23:18:00Z" }
 sources:
   - id: adr-001
     resource: /adr/001-fallow-boundaries-zod-mini-and-contract-tests.md
@@ -40,47 +40,68 @@ x-blueprint-gates:
 
 The `health` vertical slice defines the reference public contract for reporting and displaying service health across domain, API, and web layers.[^adr-001][^adr-002][^adr-003]
 
-## Domain Contract (`@blueprint/domain`)
+## Hard Invariants (Gate-Enforced)
 
-- **Public Exports:** `HEALTH_ENDPOINT` (`"/api/health"`), `aggregateHealthReport(checks, checkedAt)`, `parseHealthStatus(input)`, and immutable types `HealthState` (`"ok" | "degraded" | "down"`), `ServiceCheck` (`{ name, state, detail? }`), and `HealthStatus` (`{ status, checkedAt, checks }`).
-- **Invariants:**
-  - `checkedAt` MUST be a valid ISO-8601 datetime string; invalid timestamps throw a non-empty plain-text `Error`.
-  - `ServiceCheck.name` MUST be a non-empty string; `detail` is optional (omitted when absent, never explicit `undefined`).
+Every property in this section is non-negotiable legality verified by Layer 3 **Deterministic Gates** (`x-blueprint-gates`) and Layer 2 **Contracts** (`x-blueprint-contracts`).
+
+### Domain (`@blueprint/domain`)
+- **Public Exports:**
+  - `HEALTH_ENDPOINT` (`"/api/health"`), `HEALTH_STATES` (`["ok", "degraded", "down"]`), and `HEALTH_HTTP_STATUS` (`{ ok: 200, degraded: 200, down: 503 }`).
+  - Functions `aggregateHealthReport(checks, checkedAt)` and `parseHealthStatus(input)`.
+  - Immutable types `HealthState`, `ServiceCheck` (`{ name, state, detail? }`), and `HealthStatus` (`{ status, checkedAt, checks }`).
+- **Validation & Aggregation:**
+  - `checkedAt` MUST be a valid ISO-8601 datetime string (not date-only or arbitrary date prose); invalid timestamps throw a non-empty plain-text `Error`.
+  - `ServiceCheck.name` MUST be a non-empty string; `detail` is optional when omitted, and `parseHealthStatus` MUST reject payloads containing an explicit `detail: undefined` property by throwing a plain-text `Error` (matching `exactOptionalPropertyTypes`).
   - Aggregation precedence: any `"down"` check → `"down"`; else any `"degraded"` check → `"degraded"`; else `"ok"` (including an empty `checks` list).
-  - `aggregateHealthReport` copies the input `checks` array so caller mutation cannot alter the returned report.
+  - `aggregateHealthReport` defensively copies the input `checks` array so caller mutation cannot alter the returned report.
   - `parseHealthStatus(input)` validates untrusted wire payloads at runtime, strips unrecognized keys from both the top-level payload and each check object, and throws a human-readable plain-text `Error` on schema mismatch (never raw serialized schema-library JSON).
 
-## API Contract (`createHealthModule` & `GET /api/health`)
-
-- **Public Seam:** `createHealthModule({ clock, probes?, probeTimeoutMs? })` returns `{ getHealth(): Promise<HealthStatus> }`.
-- **Behavior & Edge Cases:**
-  - When `probes` is omitted or empty (`[]`), runs a default `"api"` check reporting `state: "ok"` and `detail: "ready"`.
-  - Runs all configured probes concurrently, preserves their configured input order in `HealthStatus.checks`, and stamps `checkedAt` from `clock.now().toISOString()`.
-  - Each probe is bounded by `probeTimeoutMs` (default `5000` ms). A throwing or rejecting probe resolves to `{ name: "probe-<1-based-index>", state: "down", detail: "probe failed" }`; a timed-out probe resolves to `{ name: "probe-<1-based-index>", state: "down", detail: "probe timed out" }`.
-  - Raw probe error messages and stack traces MUST NOT leak into `detail`.
-  - Pending probe timers MUST be cleared once a probe settles so no dangling timers remain active.
+### API & HTTP Transport (`createHealthModule` & `GET HEALTH_ENDPOINT`)
+- **Public Seam:** `DEFAULT_PROBE_TIMEOUT_MS` (`5000` ms) and `createHealthModule({ clock, probes?, probeTimeoutMs? })` returning `{ getHealth(): Promise<HealthStatus> }`.
+- **Default Probe Behavior:** When `probes` is omitted or empty (`[]`), `getHealth()` returns a valid `HealthStatus` (passing `parseHealthStatus`) with `status: "ok"`, `checkedAt` from `clock.now().toISOString()`, and at least one check (`checks.length >= 1`) where every check has `state: "ok"` and a non-empty `name`. Omitted `probes` and `probes: []` MUST produce equivalent reports.
+- **Concurrency & Ordering:** All configured probes execute concurrently (not sequentially), their configured input order is preserved in `HealthStatus.checks` (`checks.length === probes.length`), and `checkedAt` is stamped from `clock.now().toISOString()`.
+- **Failure Isolation, Redaction & Timeout Budget:**
+  - Each probe is bounded by `probeTimeoutMs` (defaulting to `DEFAULT_PROBE_TIMEOUT_MS`).
+  - A throwing, rejecting (`Error` or non-`Error`), or timed-out probe MUST NOT abort sibling probes; it resolves at its original index to a valid `ServiceCheck` with `state: "down"`, a non-empty fallback `name`, and a non-empty redacted `detail`.
+  - Raw probe exception messages, secret strings, non-`Error` thrown values, and stack traces MUST NOT appear anywhere in the serialized `HealthStatus` payload.
+  - Pending probe timers MUST be cleared immediately once a probe settles so zero dangling timers remain active.
 - **HTTP Transport (`GET HEALTH_ENDPOINT`):**
-  - Returns HTTP `200` `application/json` with `HealthStatus` for `"ok"` and `"degraded"`.
-  - Returns HTTP `503` `application/json` with `HealthStatus` for `"down"`.
-  - Unexpected unhandled errors (such as a failing `Clock`) return HTTP `500` `application/json` `{ "error": "Internal Server Error" }`.
+  - Responds with `application/json` `HealthStatus` using `HEALTH_HTTP_STATUS[report.status]` (`200` for `"ok"` and `"degraded"`, `503` for `"down"`).
+  - Unexpected unhandled route exceptions (such as a failing `Clock`) return HTTP `500` `application/json` `{ "error": "Internal Server Error" }` without leaking internal error text.
 
-## Web Contract (`HealthApiClient` & `HealthPanel`)
-
+### Web Client & UI (`HealthApiClient` & `HealthPanel`)
 - **Client (`createHttpHealthApiClient`):**
   - Requests `GET <baseUrl><HEALTH_ENDPOINT>` and forwards an optional `AbortSignal`.
-  - Validates `application/json` payloads via `parseHealthStatus()` on `2xx` responses and on `503` JSON responses.
+  - Validates `application/json` payloads via `parseHealthStatus()` on `2xx` responses and on `HEALTH_HTTP_STATUS.down` (`503`) JSON responses.
   - Rejects with a descriptive `Error` on non-JSON `2xx` responses, non-`503` error statuses (including the HTTP status code, e.g., `500`), non-JSON `503` responses, or malformed payloads.
-- **UI (`HealthPanel`):**
-  - Renders an accessible `role="region"` landmark named `"Service Health"` (e.g., `<section aria-label="Service Health">`) with loading text (`"Checking service health..."`) while a request is in flight.
-  - Displays human-readable status labels (`"Healthy"`, `"Degraded"`, `"Down"`) on elements carrying `data-health-state` set to the corresponding `HealthState` (`"ok"`, `"degraded"`, or `"down"`) for **both** the overall status and every individual check's state, along with `checkedAt` and every check's `name` and optional `detail`.
-  - Displays the client-side fetch or validation `Error.message` (falling back to `"Failed to load health status"` for non-`Error` throws) inside `role="alert"` on request or validation errors.
-  - Cancels in-flight requests on unmount and ignores abort rejections and late post-unmount settlements without triggering state updates or console warnings.
+- **Accessible Landmark & Loading Lifecycle (`HealthPanel`):**
+  - Always mounts an accessible `role="region"` landmark named `"Service Health"` across loading, loaded, and error states.
+  - While `fetchHealth()` is in flight, indicates active loading via standard WAI-ARIA semantics: `aria-busy="true"` on the `"Service Health"` region or a descendant, **or** a descendant `role="progressbar"`.
+  - Once `fetchHealth()` settles (loaded or errored), clears all loading/busy states (`aria-busy` omitted or `"false"`, zero `[aria-busy="true"]` descendants, and zero `role="progressbar"` elements).
+- **Loaded Status Rendering:**
+  - Renders the verbatim `checkedAt` ISO-8601 string and every check's `name` (and `detail`, when present) visibly inside `"Service Health"` in the exact order of `HealthStatus.checks`.
+  - Communicates `"ok"`, `"degraded"`, and `"down"` using **distinct visible text** (not color or icons alone) for both the overall `status` and every individual check's `state`.
+  - MUST NOT render `role="alert"` when displaying a valid `HealthStatus` report (including `status: "down"` from HTTP `503`).
+- **Error Alert & Unmount Lifecycle:**
+  - On client-side request or validation failure, renders `role="alert"` visibly inside `"Service Health"` with non-empty text:
+    - For `Error` rejections with a non-empty trimmed message (`error.message.trim().length > 0`), displays `error.message` without leaking stack frames.
+    - For non-`Error` throws or empty/whitespace-only `Error.message` (`error.message.trim().length === 0`), displays a non-empty generic fallback message without exposing or stringifying the raw thrown value (never `String(err)` or `"[object Object]"`).
+  - Aborts in-flight requests on unmount and ignores `AbortError` and late post-unmount settlements without triggering state updates or console warnings.
+
+## Evolvable Behavior & Design Freedom (Non-Gated)
+
+The following aspects are intentionally unconstrained by Layer 3 `gates/` so blind synthesis and future Stage 4 outer-loop fitness/UX evaluations can optimize them freely:
+
+- **UI Copy & Phrasing:** Exact loading message or spinner presentation, exact human-readable labels for `"ok"` / `"degraded"` / `"down"` (e.g., `"Healthy"` / `"Degraded"` / `"Down"` vs. `"OK"` / `"Partial"` / `"Outage"`), generic error fallback wording, headings, and helper text outside the `"Service Health"` landmark name.
+- **DOM Structure, Layout & Styling:** Choice of semantic HTML layout (lists, tables, definition lists, cards), CSS styling, visual hierarchy, icons accompanying text, and private DOM attributes (custom `data-*` selectors are never required or asserted by gates).
+- **Fallback Probe Wording:** Exact default check name and optional detail when `probes` is omitted/empty, exact fallback check naming scheme for anonymous failed/timed-out probes, and exact redacted failure/timeout `detail` wording — as long as all Hard Invariants (non-empty `name`, non-empty redacted `detail`, zero leaked secrets/stacks) hold.
+- **Private Implementation Mechanics:** Private file layout, helper decomposition, validation implementation choices, memoization, rendering efficiency, and concurrency plumbing behind the public Layer 2 seams.
 
 ## Target SLOs
 
-- **Probe timeout ceiling:** Default per-probe budget `<= 5000 ms`.
+- **Probe timeout ceiling:** Default per-probe budget `<= DEFAULT_PROBE_TIMEOUT_MS` (`5000 ms`).
 - **Failure isolation:** A single throwing or slow probe MUST NOT block healthy sibling probes from reporting within the timeout budget.
-- **Zero-leakage invariant:** `0` raw backend probe exception messages or stack traces exposed in HTTP payloads (and therefore never propagated into UI alerts).
+- **Zero-leakage invariant:** `0` raw backend probe exception messages, non-`Error` payloads, or stack traces exposed in HTTP payloads or UI alerts.
 
 ## Cloning or Removing
 

@@ -1,10 +1,11 @@
 import { Hono } from "hono";
 
-import { HEALTH_ENDPOINT } from "@blueprint/domain";
+import { HEALTH_ENDPOINT, HEALTH_HTTP_STATUS } from "@blueprint/domain";
 
 import { type Clock, systemClock } from "./adapters/clock.ts";
 import {
   createHealthModule,
+  DEFAULT_PROBE_TIMEOUT_MS,
   type HealthProbe,
 } from "./modules/health/index.ts";
 
@@ -24,15 +25,12 @@ export function createApp(
   const health = createHealthModule({
     clock: deps.clock ?? systemClock,
     ...(deps.probes ? { probes: deps.probes } : {}),
-    ...(deps.probeTimeoutMs !== undefined
-      ? { probeTimeoutMs: deps.probeTimeoutMs }
-      : {}),
+    probeTimeoutMs: deps.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS,
   });
 
   app.get(HEALTH_ENDPOINT, async (c) => {
     const report = await health.getHealth();
-    const statusCode = report.status === "down" ? 503 : 200;
-    return c.json(report, statusCode);
+    return c.json(report, HEALTH_HTTP_STATUS[report.status]);
   });
 
   return app;

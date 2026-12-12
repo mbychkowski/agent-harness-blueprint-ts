@@ -7,6 +7,8 @@ import implementation from "./internal/index.ts";
 
 export {
   HEALTH_ENDPOINT,
+  HEALTH_HTTP_STATUS,
+  HEALTH_STATES,
   type HealthState,
   type HealthStatus,
   type ServiceCheck,

@@ -7,5 +7,5 @@ const LABELS: Record<HealthState, string> = {
 };
 
 export function StatusBadge({ state }: { readonly state: HealthState }) {
-  return <span data-health-state={state}>{LABELS[state]}</span>;
+  return <span>{LABELS[state]}</span>;
 }
